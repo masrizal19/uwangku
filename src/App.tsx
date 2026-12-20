@@ -42,6 +42,7 @@ import { ExportView } from './components/ExportView';
 import { FinancePage } from './components/FinancePage';
 import { C } from './components/Icons';
 import { MaterialsPage } from './components/MaterialsPage';
+import { MutasiScanView } from './components/MutasiScanView';
 import { ProjectsPage } from './components/ProjectsPage';
 import { ReportsPage } from './components/ReportsPage';
 import { SettingsSheet, SheetModal } from './components/SheetModal';
@@ -79,6 +80,7 @@ export default function App() {
   const [sheetConfig, setSheetConfig] = useState<SheetConfig | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [themeOpen, setThemeOpen] = useState(false);
+  const [mutasiOpen, setMutasiOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [exportVersion, setExportVersion] = useState(0);
   const [selectionVersion, setSelectionVersion] = useState(0);
@@ -1123,6 +1125,23 @@ export default function App() {
     setExportOpen(true);
   };
 
+  const handleOpenMutasi = () => {
+    if (!getUwangToken()) {
+      showToast('Sesi login tidak aktif', true);
+      return;
+    }
+    setMutasiOpen(true);
+  };
+
+  const handleMutasiSynced = useCallback(
+    (targetPid?: string) => {
+      if (!user) return;
+      const nextPid = (targetPid || pidRef.current || activeProject?.id || '').trim() || null;
+      void refetch(user, nextPid);
+    },
+    [user, activeProject?.id, refetch],
+  );
+
   if (!booted) return null;
 
   if (!user) {
@@ -1146,6 +1165,7 @@ export default function App() {
         onSelectProject={(id) => void handleSelectProject(id)}
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenExport={handleOpenExport}
+        onOpenMutasi={handleOpenMutasi}
         onCreateProject={() => openForm('project')}
         onReload={() => {
           setError(null);
@@ -1320,6 +1340,15 @@ export default function App() {
       <ThemeSettingsView
         open={themeOpen}
         onClose={handleCloseThemeSettings}
+      />
+
+      <MutasiScanView
+        open={mutasiOpen}
+        projects={projects}
+        activePid={pid}
+        onSelectProject={(id) => void handleSelectProject(id)}
+        onSynced={handleMutasiSynced}
+        onClose={() => setMutasiOpen(false)}
       />
 
       <ExportView

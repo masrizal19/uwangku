@@ -1,5 +1,6 @@
 export const THEME_KEY = 'uwang_settings_v1';
 export const THEME_HTML_URL = '/assets/aistudio/UWANG-pengaturan_1f6fa56f.html';
+export const MUTASI_HTML_URL = '/assets/aistudio/uwang-mutasi_6e6312dd.html';
 
 export interface UwangThemeSettings {
   colors: {

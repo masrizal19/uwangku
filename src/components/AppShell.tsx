@@ -36,6 +36,7 @@ interface AppShellProps {
   onSelectProject: (pid: string) => void;
   onOpenSettings: () => void;
   onOpenExport: () => void;
+  onOpenMutasi: () => void;
   onCreateProject: () => void;
   onReload: () => void;
   onProjectInfo: () => void;
@@ -57,6 +58,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   onSelectProject,
   onOpenSettings,
   onOpenExport,
+  onOpenMutasi,
   onCreateProject,
   onReload,
   onProjectInfo,
@@ -187,6 +189,16 @@ export const AppShell: React.FC<AppShellProps> = ({
               onClick={onProjectInfo}
             >
               <Icon name="info" size={14} strokeWidth={2} />
+            </button>
+
+            <button
+              type="button"
+              className="uwang-btn ghost"
+              onPointerDown={spawnRipple}
+              onClick={onOpenMutasi}
+            >
+              <Icon name="search" size={15} strokeWidth={2} />
+              Baca Mutasi
             </button>
 
             <button
