@@ -1,0 +1,6 @@
+{
+  "name": "UWANG",
+  "description": "Aplikasi manajemen proyek lapangan: dana masuk dan pengeluaran, stok material, upah tukang, dan laporan harian per proyek.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

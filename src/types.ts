@@ -1,0 +1,190 @@
+export interface User {
+  id: string;
+  username: string;
+  display_name: string;
+  role_title?: string;
+}
+
+export interface StoredUser extends User {
+  pin: string;
+}
+
+export interface Project {
+  id: string;
+  user_id: string;
+  name: string;
+  budget_amount: number;
+  wallet_id: string;
+  status: 'active' | 'archived';
+}
+
+export interface Transaction {
+  id: string;
+  user_id: string;
+  project_id: string;
+  wallet_id: string;
+  type: 'income' | 'expense';
+  amount: number;
+  category: string;
+  party: string;
+  method: string;
+  date: string;
+  time: string;
+  note: string;
+  display_order: number;
+  reference_id: string | null;
+}
+
+export interface MaterialItem {
+  id: string;
+  project_id: string;
+  name: string;
+  category: string;
+  unit: string;
+  stock: number;
+  minimum_stock: number;
+}
+
+export interface MaterialTx {
+  id: string;
+  project_id: string;
+  material_id: string;
+  name: string;
+  type: 'in' | 'out' | 'used';
+  qty: number;
+  unit: string;
+  price: number;
+  party: string;
+  date: string;
+  note: string;
+}
+
+export interface Worker {
+  id: string;
+  project_id: string;
+  name: string;
+  role: string;
+  wage: number;
+}
+
+export interface WorkerPayment {
+  id: string;
+  project_id: string;
+  worker_id: string;
+  amount: number;
+  method: string;
+  date: string;
+  time: string;
+  week: string;
+}
+
+export interface DailyReport {
+  id: string;
+  project_id: string;
+  date: string;
+  weather: string;
+  crew: number;
+  work: string;
+  mats: string;
+  issues: string;
+  note: string;
+}
+
+export interface Database {
+  users: StoredUser[];
+  projects: Project[];
+  transactions: Transaction[];
+  materials: MaterialItem[];
+  material_tx: MaterialTx[];
+  workers: Worker[];
+  worker_payments: WorkerPayment[];
+  daily_reports: DailyReport[];
+}
+
+export interface ProjectBundle {
+  tx: Transaction[];
+  mats: MaterialItem[];
+  mlog: MaterialTx[];
+  workers: Worker[];
+  pays: WorkerPayment[];
+  reports: DailyReport[];
+}
+
+export type PageKey = 'home' | 'fin' | 'mat' | 'wrk' | 'rep' | 'prj';
+export type FinanceFilter = 'all' | 'income' | 'expense' | 'wage';
+
+export type FormKind =
+  | 'income'
+  | 'expense'
+  | 'min'
+  | 'mout'
+  | 'mused'
+  | 'wage'
+  | 'report'
+  | 'worker'
+  | 'project'
+  | 'edittx'
+  | 'editpay'
+  | 'editlog'
+  | 'editmat'
+  | 'editworker'
+  | 'editreport'
+  | 'editprj';
+
+export interface FieldOption {
+  value: string;
+  label: string;
+}
+
+export interface SheetField {
+  n: string;
+  l: string;
+  t?: 'text' | 'number' | 'select' | 'date' | 'time' | 'textarea' | 'checkbox';
+  r?: boolean;
+  v?: string | number | boolean;
+  o?: (string | FieldOption)[];
+}
+
+export interface SheetConfig {
+  title: string;
+  intro?: string;
+  fields: SheetField[];
+  label?: string;
+  danger?: boolean;
+  onSave: (values: Record<string, string | number | boolean>) => Promise<void>;
+}
+
+export interface NotifItem {
+  color: string;
+  icon: IconName;
+  text: string;
+  action: () => void;
+}
+
+export type IconName =
+  | 'grid'
+  | 'wallet'
+  | 'list'
+  | 'cal'
+  | 'chart'
+  | 'bell'
+  | 'search'
+  | 'users'
+  | 'uplus'
+  | 'gear'
+  | 'box'
+  | 'folder'
+  | 'chat'
+  | 'chev'
+  | 'right'
+  | 'plus'
+  | 'arrow'
+  | 'info'
+  | 'dots'
+  | 'edit'
+  | 'trash'
+  | 'down'
+  | 'up'
+  | 'out'
+  | 'tool'
+  | 'warn';
