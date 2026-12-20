@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BulkDeleteItem,
   DailyReport,
   FinanceFilter,
   FormKind,
@@ -79,6 +80,9 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [themeOpen, setThemeOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [exportVersion, setExportVersion] = useState(0);
+  const [selectionVersion, setSelectionVersion] = useState(0);
+  const [actionBusy, setActionBusy] = useState(false);
   const [toastState, setToastState] = useState<{ msg: string; bad: boolean; id: number } | null>(
     null,
   );
@@ -153,6 +157,7 @@ export default function App() {
           setActiveProjectId(null);
           setBundle(EMPTY_BUNDLE);
           setError(null);
+          setExportVersion((v) => v + 1);
           return { ok: true };
         }
 
@@ -188,6 +193,7 @@ export default function App() {
           }
           setBundle(follow.bundle);
         }
+        setExportVersion((v) => v + 1);
         return { ok: true };
       } catch (err) {
         if (seq !== syncSeqRef.current) {
@@ -218,6 +224,13 @@ export default function App() {
     },
     [refetch, user],
   );
+
+  const handleRefreshExport = useCallback(async () => {
+    const res = await syncAll(pidRef.current);
+    if (!res.ok && !res.unauthorized && res.error) {
+      showToast(`Gagal memperbarui data export: ${res.error}`, true);
+    }
+  }, [syncAll, showToast]);
 
   useEffect(() => {
     let cancelled = false;
@@ -315,6 +328,7 @@ export default function App() {
           setProjects(synced.projects);
         }
         setBundle(synced.bundle);
+        setExportVersion((v) => v + 1);
       } catch (err) {
         if (seq !== syncSeqRef.current) return;
         if (err instanceof UwangApiError && err.status === 401) {
@@ -344,21 +358,55 @@ export default function App() {
         label,
         danger: true,
         onSave: async (vals): Promise<void | SheetSaveResult> => {
-          await onConfirm(vals);
-          if (user && getUwangToken()) {
-            const syncRes = await syncAll(pidRef.current);
-            if (!syncRes.ok && !syncRes.unauthorized) {
-              return {
-                message: `Perubahan tersimpan, namun gagal sinkronisasi: ${syncRes.error}`,
-                bad: true,
-              };
+          setActionBusy(true);
+          try {
+            await onConfirm(vals);
+            if (user && getUwangToken()) {
+              const syncRes = await syncAll(pidRef.current);
+              if (!syncRes.ok && !syncRes.unauthorized) {
+                return {
+                  message: `Perubahan tersimpan, namun gagal sinkronisasi: ${syncRes.error}`,
+                  bad: true,
+                };
+              }
             }
+          } finally {
+            setActionBusy(false);
           }
         },
       });
     },
     [user, syncAll],
   );
+
+  const handleBulkDelete = useCallback(
+    (items: BulkDeleteItem[]) => {
+      if (!activeProject || items.length === 0) return;
+      askConfirm(
+        `Hapus ${items.length} data terpilih dari proyek "${activeProject.name}"? Saldo dan laporan export akan dihitung ulang.`,
+        async () => {
+          const validPid = (pidRef.current || activeProject.id || '').trim();
+          await uwangService.bulkDeleteTransactions(validPid, items);
+          setSelectionVersion((v) => v + 1);
+        },
+        'Hapus Terpilih',
+      );
+    },
+    [activeProject, askConfirm],
+  );
+
+  const handleResetProjectFunds = useCallback(() => {
+    if (!activeProject) return;
+    askConfirm(
+      `Reset seluruh dana masuk, pengeluaran, dan riwayat pembayaran upah pada proyek "${activeProject.name}" ke awal (Rp 0)? Stok material tetap dipertahankan.`,
+      async () => {
+        const validPid = (pidRef.current || activeProject.id || '').trim();
+        await uwangService.resetProjectFunds(validPid, false);
+        setSelectionVersion((v) => v + 1);
+      },
+      'Reset Dana',
+    );
+  }, [activeProject, askConfirm]);
 
   const openForm = useCallback(
     (kind: FormKind, arg?: string) => {
@@ -1132,6 +1180,8 @@ export default function App() {
             pays={bundle.pays}
             filter={filter}
             searchQuery={searchQuery}
+            busy={actionBusy}
+            selectionVersion={selectionVersion}
             onFilterChange={setFilter}
             onOpenForm={openForm}
             onDeleteTx={(t: Transaction) =>
@@ -1140,6 +1190,8 @@ export default function App() {
                 () => uwangService.delTx((pidRef.current || activeProject?.id || '').trim(), t.id),
               )
             }
+            onBulkDelete={handleBulkDelete}
+            onResetProject={handleResetProjectFunds}
           />
         )}
 
@@ -1148,6 +1200,8 @@ export default function App() {
             project={activeProject}
             mats={bundle.mats}
             mlog={bundle.mlog}
+            busy={actionBusy}
+            selectionVersion={selectionVersion}
             onOpenForm={openForm}
             onDeleteMat={(m: MaterialItem) =>
               askConfirm(
@@ -1161,6 +1215,7 @@ export default function App() {
                 () => uwangService.delLog(l.id),
               )
             }
+            onBulkDeleteLogs={handleBulkDelete}
           />
         )}
 
@@ -1169,6 +1224,8 @@ export default function App() {
             project={activeProject}
             workers={bundle.workers}
             pays={bundle.pays}
+            busy={actionBusy}
+            selectionVersion={selectionVersion}
             onOpenForm={openForm}
             onDeleteWorker={(w: Worker) =>
               askConfirm(
@@ -1182,6 +1239,7 @@ export default function App() {
                 () => uwangService.delPay(p.id),
               )
             }
+            onBulkDeletePays={handleBulkDelete}
           />
         )}
 
@@ -1259,9 +1317,12 @@ export default function App() {
         project={activeProject}
         tx={bundle.tx}
         mats={bundle.mats}
+        mlog={bundle.mlog}
         workers={bundle.workers}
         pays={bundle.pays}
         reports={bundle.reports}
+        exportVersion={exportVersion}
+        onRefresh={handleRefreshExport}
         onClose={() => setExportOpen(false)}
         onNotify={showToast}
       />

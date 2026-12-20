@@ -1,5 +1,5 @@
-import React from 'react';
-import { FormKind, Project, Worker, WorkerPayment } from '../types';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { BulkDeleteItem, FormKind, Project, Worker, WorkerPayment } from '../types';
 import { rp, spawnRipple, weekKey } from '../lib/store';
 import { getWorkerWeeklyStatus } from './DashboardPage';
 import { EmptyProjectCard } from './EmptyProjectCard';
@@ -9,22 +9,84 @@ interface WorkersPageProps {
   project: Project | undefined;
   workers: Worker[];
   pays: WorkerPayment[];
+  busy?: boolean;
+  selectionVersion?: number;
   onOpenForm: (kind: FormKind, arg?: string) => void;
   onDeleteWorker: (w: Worker) => void;
   onDeletePay: (p: WorkerPayment, workerName: string) => void;
+  onBulkDeletePays: (items: BulkDeleteItem[]) => void;
 }
 
 export const WorkersPage: React.FC<WorkersPageProps> = ({
   project,
   workers,
   pays,
+  busy = false,
+  selectionVersion = 0,
   onOpenForm,
   onDeleteWorker,
   onDeletePay,
+  onBulkDeletePays,
 }) => {
+  const [selectedPayIds, setSelectedPayIds] = useState<Set<string>>(() => new Set());
+  const selectAllRef = useRef<HTMLInputElement | null>(null);
+
+  const sortedPays = useMemo(
+    () => [...pays].sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time)),
+    [pays],
+  );
+
+  useEffect(() => {
+    setSelectedPayIds(new Set());
+  }, [project?.id, selectionVersion]);
+
+  useEffect(() => {
+    const valid = new Set(pays.map((p) => p.id));
+    setSelectedPayIds((prev) => {
+      if (prev.size === 0) return prev;
+      let changed = false;
+      const next = new Set<string>();
+      prev.forEach((id) => {
+        if (valid.has(id)) next.add(id);
+        else changed = true;
+      });
+      return changed ? next : prev;
+    });
+  }, [pays]);
+
+  const payIds = useMemo(() => sortedPays.map((p) => p.id), [sortedPays]);
+  const selectedList = useMemo(
+    () => payIds.filter((id) => selectedPayIds.has(id)),
+    [payIds, selectedPayIds],
+  );
+  const allSelected = payIds.length > 0 && selectedList.length === payIds.length;
+  const someSelected = selectedList.length > 0 && !allSelected;
+
+  useEffect(() => {
+    if (selectAllRef.current) {
+      selectAllRef.current.indeterminate = someSelected;
+    }
+  }, [someSelected]);
+
   if (!project) return <EmptyProjectCard onCreateProject={() => onOpenForm('project')} />;
 
-  const sortedPays = [...pays].sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
+  const toggleAll = () => {
+    setSelectedPayIds((prev) => {
+      const next = new Set(prev);
+      if (allSelected) payIds.forEach((id) => next.delete(id));
+      else payIds.forEach((id) => next.add(id));
+      return next;
+    });
+  };
+
+  const toggleOne = (id: string) => {
+    setSelectedPayIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
 
   return (
     <>
@@ -33,6 +95,7 @@ export const WorkersPage: React.FC<WorkersPageProps> = ({
         <button
           type="button"
           className="uwang-btn pri sm"
+          disabled={busy}
           onPointerDown={spawnRipple}
           onClick={() => onOpenForm('worker')}
         >
@@ -67,6 +130,7 @@ export const WorkersPage: React.FC<WorkersPageProps> = ({
                   <button
                     type="button"
                     className="uwang-btn pri sm"
+                    disabled={busy}
                     onPointerDown={spawnRipple}
                     onClick={() => onOpenForm('wage', w.id)}
                   >
@@ -75,6 +139,7 @@ export const WorkersPage: React.FC<WorkersPageProps> = ({
                   <button
                     type="button"
                     className="uwang-btn ghost sm"
+                    disabled={busy}
                     onPointerDown={spawnRipple}
                     onClick={() => onOpenForm('editworker', w.id)}
                   >
@@ -85,6 +150,7 @@ export const WorkersPage: React.FC<WorkersPageProps> = ({
                     type="button"
                     className="uwang-btn ghost sm"
                     aria-label="Hapus"
+                    disabled={busy}
                     onPointerDown={spawnRipple}
                     onClick={() => onDeleteWorker(w)}
                   >
@@ -99,9 +165,58 @@ export const WorkersPage: React.FC<WorkersPageProps> = ({
         )}
       </div>
 
-      <h3 className="uwang-sec" style={{ marginTop: 28 }}>
-        Riwayat Pembayaran Upah
-      </h3>
+      <div
+        className="uwang-row"
+        style={{ marginTop: 28, marginBottom: 10, flexWrap: 'wrap', gap: 10 }}
+      >
+        <h3 className="uwang-sec" style={{ margin: 0 }}>
+          Riwayat Pembayaran Upah
+        </h3>
+        <span className="uwang-sp" />
+        {sortedPays.length > 0 && (
+          <label
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 8,
+              fontSize: 13,
+              color: 'var(--mut)',
+              cursor: !busy ? 'pointer' : 'default',
+              userSelect: 'none',
+            }}
+          >
+            <input
+              ref={selectAllRef}
+              type="checkbox"
+              checked={allSelected}
+              disabled={busy}
+              onChange={toggleAll}
+              style={{ width: 16, height: 16, accentColor: 'var(--pri)', cursor: 'pointer' }}
+              aria-label="Pilih semua pembayaran upah"
+            />
+            <span>
+              {selectedList.length > 0
+                ? `${selectedList.length} dipilih`
+                : `Pilih semua (${sortedPays.length})`}
+            </span>
+          </label>
+        )}
+        {selectedList.length > 0 && (
+          <button
+            type="button"
+            className="uwang-btn bad sm"
+            disabled={busy}
+            onPointerDown={spawnRipple}
+            onClick={() =>
+              onBulkDeletePays(selectedList.map((id) => ({ id, kind: 'payment' })))
+            }
+          >
+            <Icon name="trash" color="#fff" size={14} />
+            Hapus Terpilih ({selectedList.length})
+          </button>
+        )}
+      </div>
+
       <div className="uwang-card">
         {sortedPays.length > 0 ? (
           sortedPays.map((p) => {
@@ -109,6 +224,20 @@ export const WorkersPage: React.FC<WorkersPageProps> = ({
             const name = w ? w.name : '-';
             return (
               <div key={p.id} className="uwang-li">
+                <input
+                  type="checkbox"
+                  checked={selectedPayIds.has(p.id)}
+                  disabled={busy}
+                  onChange={() => toggleOne(p.id)}
+                  aria-label={`Pilih upah ${name}`}
+                  style={{
+                    width: 16,
+                    height: 16,
+                    accentColor: 'var(--pri)',
+                    cursor: busy ? 'wait' : 'pointer',
+                    flexShrink: 0,
+                  }}
+                />
                 <span className="uwang-sq" style={{ background: `${C.b}22` }}>
                   <Icon name="users" color={C.b} size={18} />
                 </span>
@@ -124,6 +253,7 @@ export const WorkersPage: React.FC<WorkersPageProps> = ({
                   type="button"
                   className="uwang-btn ghost sm"
                   aria-label="Edit"
+                  disabled={busy}
                   onPointerDown={spawnRipple}
                   onClick={() => onOpenForm('editpay', p.id)}
                 >
@@ -133,6 +263,7 @@ export const WorkersPage: React.FC<WorkersPageProps> = ({
                   type="button"
                   className="uwang-btn ghost sm"
                   aria-label="Hapus"
+                  disabled={busy}
                   onPointerDown={spawnRipple}
                   onClick={() => onDeletePay(p, w ? w.name : '')}
                 >

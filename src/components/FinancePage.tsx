@@ -1,5 +1,12 @@
-import React, { useState } from 'react';
-import { FinanceFilter, FormKind, Project, Transaction, WorkerPayment } from '../types';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  BulkDeleteItem,
+  FinanceFilter,
+  FormKind,
+  Project,
+  Transaction,
+  WorkerPayment,
+} from '../types';
 import { rp, spawnRipple } from '../lib/store';
 import { resolveSafeMediaUrl } from '../lib/uwangApi';
 import { uwangService } from '../lib/uwangService';
@@ -12,9 +19,13 @@ interface FinancePageProps {
   pays: WorkerPayment[];
   filter: FinanceFilter;
   searchQuery: string;
+  busy?: boolean;
+  selectionVersion?: number;
   onFilterChange: (f: FinanceFilter) => void;
   onOpenForm: (kind: FormKind, arg?: string) => void;
   onDeleteTx: (t: Transaction) => void;
+  onBulkDelete: (items: BulkDeleteItem[]) => void;
+  onResetProject: () => void;
 }
 
 const CHIPS: { key: FinanceFilter; label: string }[] = [
@@ -30,25 +41,93 @@ export const FinancePage: React.FC<FinancePageProps> = ({
   pays,
   filter,
   searchQuery,
+  busy = false,
+  selectionVersion = 0,
   onFilterChange,
   onOpenForm,
   onDeleteTx,
+  onBulkDelete,
+  onResetProject,
 }) => {
   const [previewUrl, setPreviewUrl] = useState<string>('');
   const [previewTitle, setPreviewTitle] = useState<string>('');
   const [loadingReceiptId, setLoadingReceiptId] = useState<string | null>(null);
   const [receiptError, setReceiptError] = useState<string>('');
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const selectAllRef = useRef<HTMLInputElement | null>(null);
+
+  const q = searchQuery.toLowerCase();
+  const filtered = useMemo(
+    () =>
+      [...tx]
+        .filter(
+          (t) =>
+            (filter === 'all' || (filter === 'wage' ? t.category === 'Upah Tukang' : t.type === filter)) &&
+            (!q || `${t.category} ${t.party} ${t.note}`.toLowerCase().includes(q)),
+        )
+        .sort((a, b) => b.display_order - a.display_order),
+    [tx, filter, q],
+  );
+
+  useEffect(() => {
+    setSelectedIds(new Set());
+  }, [project?.id, filter, searchQuery, selectionVersion]);
+
+  useEffect(() => {
+    const valid = new Set(tx.map((t) => t.id));
+    setSelectedIds((prev) => {
+      if (prev.size === 0) return prev;
+      let changed = false;
+      const next = new Set<string>();
+      prev.forEach((id) => {
+        if (valid.has(id)) next.add(id);
+        else changed = true;
+      });
+      return changed ? next : prev;
+    });
+  }, [tx]);
+
+  const filteredIds = useMemo(() => filtered.map((t) => t.id), [filtered]);
+  const selectedInView = useMemo(
+    () => filteredIds.filter((id) => selectedIds.has(id)),
+    [filteredIds, selectedIds],
+  );
+  const allSelected = filteredIds.length > 0 && selectedInView.length === filteredIds.length;
+  const someSelected = selectedInView.length > 0 && !allSelected;
+
+  useEffect(() => {
+    if (selectAllRef.current) {
+      selectAllRef.current.indeterminate = someSelected;
+    }
+  }, [someSelected]);
 
   if (!project) return <EmptyProjectCard onCreateProject={() => onOpenForm('project')} />;
 
-  const q = searchQuery.toLowerCase();
-  const filtered = [...tx]
-    .filter(
-      (t) =>
-        (filter === 'all' || (filter === 'wage' ? t.category === 'Upah Tukang' : t.type === filter)) &&
-        (!q || `${t.category} ${t.party} ${t.note}`.toLowerCase().includes(q)),
-    )
-    .sort((a, b) => b.display_order - a.display_order);
+  const toggleAll = () => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (allSelected) {
+        filteredIds.forEach((id) => next.delete(id));
+      } else {
+        filteredIds.forEach((id) => next.add(id));
+      }
+      return next;
+    });
+  };
+
+  const toggleOne = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const handleBulkDeleteClick = () => {
+    if (selectedInView.length === 0) return;
+    onBulkDelete(selectedInView.map((id) => ({ id, kind: 'transaction' })));
+  };
 
   const handleViewReceipt = async (t: Transaction) => {
     setReceiptError('');
@@ -91,6 +170,69 @@ export const FinancePage: React.FC<FinancePageProps> = ({
         ))}
       </div>
 
+      <div
+        className="uwang-row"
+        style={{
+          marginBottom: 12,
+          flexWrap: 'wrap',
+          gap: 10,
+          justifyContent: 'space-between',
+        }}
+      >
+        <label
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 8,
+            fontSize: 13,
+            color: 'var(--mut)',
+            cursor: filtered.length > 0 && !busy ? 'pointer' : 'default',
+            userSelect: 'none',
+          }}
+        >
+          <input
+            ref={selectAllRef}
+            type="checkbox"
+            checked={allSelected}
+            disabled={filtered.length === 0 || busy}
+            onChange={toggleAll}
+            style={{ width: 16, height: 16, accentColor: 'var(--pri)', cursor: 'pointer' }}
+            aria-label="Pilih semua transaksi"
+          />
+          <span>
+            {selectedInView.length > 0
+              ? `${selectedInView.length} dipilih`
+              : `Pilih semua (${filtered.length})`}
+          </span>
+        </label>
+
+        <div className="uwang-row" style={{ flexWrap: 'wrap', gap: 8 }}>
+          {selectedInView.length > 0 && (
+            <button
+              type="button"
+              className="uwang-btn bad sm"
+              disabled={busy}
+              onPointerDown={spawnRipple}
+              onClick={handleBulkDeleteClick}
+            >
+              <Icon name="trash" color="#fff" size={14} />
+              Hapus Terpilih ({selectedInView.length})
+            </button>
+          )}
+          <button
+            type="button"
+            className="uwang-btn ghost sm"
+            disabled={busy}
+            style={{ color: 'var(--red)', borderColor: 'rgba(232, 67, 95, 0.35)' }}
+            onPointerDown={spawnRipple}
+            onClick={onResetProject}
+          >
+            <Icon name="warn" color={C.r} size={14} />
+            Reset Dana ke Awal
+          </button>
+        </div>
+      </div>
+
       {receiptError && (
         <div className="uwang-card uwang-errc" role="alert">
           <Icon name="warn" color={C.r} size={18} />
@@ -112,8 +254,23 @@ export const FinancePage: React.FC<FinancePageProps> = ({
             const color = t.type === 'income' ? C.g : t.category === 'Upah Tukang' ? C.b : C.r;
             const linkedPay = pays.find((p) => p.id === t.reference_id);
             const hasReceipt = Boolean(t.receipt_url || t.receipt_id);
+            const isChecked = selectedIds.has(t.id);
             return (
               <div key={t.id} className="uwang-li">
+                <input
+                  type="checkbox"
+                  checked={isChecked}
+                  disabled={busy}
+                  onChange={() => toggleOne(t.id)}
+                  aria-label={`Pilih ${t.category}${t.party ? ` ${t.party}` : ''}`}
+                  style={{
+                    width: 16,
+                    height: 16,
+                    accentColor: 'var(--pri)',
+                    cursor: busy ? 'wait' : 'pointer',
+                    flexShrink: 0,
+                  }}
+                />
                 <span className="uwang-sq" style={{ background: `${color}22` }}>
                   <Icon
                     name={t.type === 'income' ? 'down' : t.category === 'Upah Tukang' ? 'users' : 'up'}
@@ -138,7 +295,7 @@ export const FinancePage: React.FC<FinancePageProps> = ({
                   <button
                     type="button"
                     className="uwang-btn ghost sm"
-                    disabled={loadingReceiptId === t.id}
+                    disabled={loadingReceiptId === t.id || busy}
                     onPointerDown={spawnRipple}
                     onClick={() => void handleViewReceipt(t)}
                   >
@@ -149,6 +306,7 @@ export const FinancePage: React.FC<FinancePageProps> = ({
                   type="button"
                   className="uwang-btn ghost sm"
                   aria-label="Edit"
+                  disabled={busy}
                   onPointerDown={spawnRipple}
                   onClick={() =>
                     linkedPay
@@ -162,6 +320,7 @@ export const FinancePage: React.FC<FinancePageProps> = ({
                   type="button"
                   className="uwang-btn ghost sm"
                   aria-label="Hapus"
+                  disabled={busy}
                   onPointerDown={spawnRipple}
                   onClick={() => onDeleteTx(t)}
                 >

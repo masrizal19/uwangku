@@ -39,6 +39,13 @@ export interface Transaction {
   receipt_id?: string | null;
 }
 
+export type BulkDeleteKind = 'transaction' | 'payment' | 'material_log';
+
+export interface BulkDeleteItem {
+  id: string;
+  kind: BulkDeleteKind;
+}
+
 export interface MaterialItem {
   id: string;
   project_id: string;

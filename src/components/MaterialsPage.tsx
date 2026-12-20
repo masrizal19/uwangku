@@ -1,5 +1,5 @@
-import React from 'react';
-import { FormKind, MaterialItem, MaterialTx, Project } from '../types';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { BulkDeleteItem, FormKind, MaterialItem, MaterialTx, Project } from '../types';
 import { spawnRipple } from '../lib/store';
 import { EmptyProjectCard } from './EmptyProjectCard';
 import { Icon } from './Icons';
@@ -8,9 +8,12 @@ interface MaterialsPageProps {
   project: Project | undefined;
   mats: MaterialItem[];
   mlog: MaterialTx[];
+  busy?: boolean;
+  selectionVersion?: number;
   onOpenForm: (kind: FormKind, arg?: string) => void;
   onDeleteMat: (m: MaterialItem) => void;
   onDeleteLog: (l: MaterialTx) => void;
+  onBulkDeleteLogs: (items: BulkDeleteItem[]) => void;
 }
 
 const LOG_LABELS: Record<MaterialTx['type'], string> = {
@@ -23,13 +26,72 @@ export const MaterialsPage: React.FC<MaterialsPageProps> = ({
   project,
   mats,
   mlog,
+  busy = false,
+  selectionVersion = 0,
   onOpenForm,
   onDeleteMat,
   onDeleteLog,
+  onBulkDeleteLogs,
 }) => {
+  const [selectedLogIds, setSelectedLogIds] = useState<Set<string>>(() => new Set());
+  const selectAllRef = useRef<HTMLInputElement | null>(null);
+
+  const sortedLog = useMemo(
+    () => [...mlog].sort((a, b) => b.date.localeCompare(a.date)),
+    [mlog],
+  );
+
+  useEffect(() => {
+    setSelectedLogIds(new Set());
+  }, [project?.id, selectionVersion]);
+
+  useEffect(() => {
+    const valid = new Set(mlog.map((l) => l.id));
+    setSelectedLogIds((prev) => {
+      if (prev.size === 0) return prev;
+      let changed = false;
+      const next = new Set<string>();
+      prev.forEach((id) => {
+        if (valid.has(id)) next.add(id);
+        else changed = true;
+      });
+      return changed ? next : prev;
+    });
+  }, [mlog]);
+
+  const logIds = useMemo(() => sortedLog.map((l) => l.id), [sortedLog]);
+  const selectedList = useMemo(
+    () => logIds.filter((id) => selectedLogIds.has(id)),
+    [logIds, selectedLogIds],
+  );
+  const allSelected = logIds.length > 0 && selectedList.length === logIds.length;
+  const someSelected = selectedList.length > 0 && !allSelected;
+
+  useEffect(() => {
+    if (selectAllRef.current) {
+      selectAllRef.current.indeterminate = someSelected;
+    }
+  }, [someSelected]);
+
   if (!project) return <EmptyProjectCard onCreateProject={() => onOpenForm('project')} />;
 
-  const sortedLog = [...mlog].sort((a, b) => b.date.localeCompare(a.date));
+  const toggleAll = () => {
+    setSelectedLogIds((prev) => {
+      const next = new Set(prev);
+      if (allSelected) logIds.forEach((id) => next.delete(id));
+      else logIds.forEach((id) => next.add(id));
+      return next;
+    });
+  };
+
+  const toggleOne = (id: string) => {
+    setSelectedLogIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
 
   return (
     <>
@@ -37,6 +99,7 @@ export const MaterialsPage: React.FC<MaterialsPageProps> = ({
         <button
           type="button"
           className="uwang-btn pri sm"
+          disabled={busy}
           onPointerDown={spawnRipple}
           onClick={() => onOpenForm('min')}
         >
@@ -46,6 +109,7 @@ export const MaterialsPage: React.FC<MaterialsPageProps> = ({
         <button
           type="button"
           className="uwang-btn ghost sm"
+          disabled={busy}
           onPointerDown={spawnRipple}
           onClick={() => onOpenForm('mout')}
         >
@@ -54,6 +118,7 @@ export const MaterialsPage: React.FC<MaterialsPageProps> = ({
         <button
           type="button"
           className="uwang-btn ghost sm"
+          disabled={busy}
           onPointerDown={spawnRipple}
           onClick={() => onOpenForm('mused')}
         >
@@ -83,6 +148,7 @@ export const MaterialsPage: React.FC<MaterialsPageProps> = ({
                 <button
                   type="button"
                   className="uwang-btn ghost sm"
+                  disabled={busy}
                   onPointerDown={spawnRipple}
                   onClick={() => onOpenForm('editmat', m.id)}
                 >
@@ -93,6 +159,7 @@ export const MaterialsPage: React.FC<MaterialsPageProps> = ({
                   type="button"
                   className="uwang-btn ghost sm"
                   aria-label="Hapus"
+                  disabled={busy}
                   onPointerDown={spawnRipple}
                   onClick={() => onDeleteMat(m)}
                 >
@@ -106,13 +173,76 @@ export const MaterialsPage: React.FC<MaterialsPageProps> = ({
         )}
       </div>
 
-      <h3 className="uwang-sec" style={{ marginTop: 28 }}>
-        Riwayat
-      </h3>
+      <div
+        className="uwang-row"
+        style={{ marginTop: 28, marginBottom: 10, flexWrap: 'wrap', gap: 10 }}
+      >
+        <h3 className="uwang-sec" style={{ margin: 0 }}>
+          Riwayat Mutasi Barang
+        </h3>
+        <span className="uwang-sp" />
+        {sortedLog.length > 0 && (
+          <label
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 8,
+              fontSize: 13,
+              color: 'var(--mut)',
+              cursor: !busy ? 'pointer' : 'default',
+              userSelect: 'none',
+            }}
+          >
+            <input
+              ref={selectAllRef}
+              type="checkbox"
+              checked={allSelected}
+              disabled={busy}
+              onChange={toggleAll}
+              style={{ width: 16, height: 16, accentColor: 'var(--pri)', cursor: 'pointer' }}
+              aria-label="Pilih semua mutasi barang"
+            />
+            <span>
+              {selectedList.length > 0
+                ? `${selectedList.length} dipilih`
+                : `Pilih semua (${sortedLog.length})`}
+            </span>
+          </label>
+        )}
+        {selectedList.length > 0 && (
+          <button
+            type="button"
+            className="uwang-btn bad sm"
+            disabled={busy}
+            onPointerDown={spawnRipple}
+            onClick={() =>
+              onBulkDeleteLogs(selectedList.map((id) => ({ id, kind: 'material_log' })))
+            }
+          >
+            <Icon name="trash" color="#fff" size={14} />
+            Hapus Terpilih ({selectedList.length})
+          </button>
+        )}
+      </div>
+
       <div className="uwang-card">
         {sortedLog.length > 0 ? (
           sortedLog.map((l) => (
             <div key={l.id} className="uwang-li">
+              <input
+                type="checkbox"
+                checked={selectedLogIds.has(l.id)}
+                disabled={busy}
+                onChange={() => toggleOne(l.id)}
+                aria-label={`Pilih mutasi ${l.name}`}
+                style={{
+                  width: 16,
+                  height: 16,
+                  accentColor: 'var(--pri)',
+                  cursor: busy ? 'wait' : 'pointer',
+                  flexShrink: 0,
+                }}
+              />
               <span
                 className={`uwang-badge ${l.type === 'in' ? 'ok' : l.type === 'out' ? 'warn' : ''}`}
               >
@@ -132,6 +262,7 @@ export const MaterialsPage: React.FC<MaterialsPageProps> = ({
                 type="button"
                 className="uwang-btn ghost sm"
                 aria-label="Edit"
+                disabled={busy}
                 onPointerDown={spawnRipple}
                 onClick={() => onOpenForm('editlog', l.id)}
               >
@@ -141,6 +272,7 @@ export const MaterialsPage: React.FC<MaterialsPageProps> = ({
                 type="button"
                 className="uwang-btn ghost sm"
                 aria-label="Hapus"
+                disabled={busy}
                 onPointerDown={spawnRipple}
                 onClick={() => onDeleteLog(l)}
               >

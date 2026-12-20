@@ -1,5 +1,6 @@
 import {
   AuthActionResult,
+  BulkDeleteItem,
   DailyReport,
   MaterialItem,
   MaterialTx,
@@ -629,6 +630,45 @@ export const uwangService = {
       '/transactions.php',
       { id, project_id: validPid },
       { query: { id, project_id: validPid } },
+    );
+  },
+
+  async bulkDeleteTransactions(pid: string, items: BulkDeleteItem[]) {
+    const validPid = requireProjectId(pid);
+    const seen = new Set<string>();
+    const cleanItems: BulkDeleteItem[] = [];
+    for (const item of items) {
+      const cleanId = str(item.id).trim();
+      if (!cleanId) continue;
+      const key = `${item.kind}:${cleanId}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      cleanItems.push({ id: cleanId, kind: item.kind });
+    }
+    if (cleanItems.length === 0) {
+      throw new Error('Pilih minimal satu item untuk dihapus');
+    }
+    return uwangApiClient.post(
+      '/transactions.php',
+      {
+        action: 'bulk_delete',
+        project_id: validPid,
+        items: cleanItems,
+      },
+      { query: { action: 'bulk_delete', project_id: validPid } },
+    );
+  },
+
+  async resetProjectFunds(pid: string, resetStock = false) {
+    const validPid = requireProjectId(pid);
+    return uwangApiClient.post(
+      '/transactions.php',
+      {
+        action: 'reset_project',
+        project_id: validPid,
+        reset_stock: resetStock,
+      },
+      { query: { action: 'reset_project', project_id: validPid } },
     );
   },
 
