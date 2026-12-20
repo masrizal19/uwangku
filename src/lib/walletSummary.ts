@@ -79,7 +79,7 @@ export function computeWalletSummaryFromTx(
 }
 
 /**
- * Normalisasi response dari GET /api/export/wallet_summary.php?project_id=<PROJECT_ID>
+ * Normalisasi response dari GET /api/wallet_summary.php?project_id=<PROJECT_ID>
  * (yang membaca view v_uwang_project_summary / uwang_wallet_allocations).
  * Memastikan sisa saldo selalu konsisten: remaining_balance = total_income - (operational_expense + wage_expense).
  */

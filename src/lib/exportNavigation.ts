@@ -3,6 +3,8 @@ import {
   EXPORT_API_BASE_URL,
   EXPORT_BACKEND_URL,
   EXPORT_PUBLIC_URL,
+  NOTIFICATIONS_API_URL,
+  WALLET_SUMMARY_API_URL,
   getActiveProjectId,
   getUwangToken,
 } from './uwangApi';
@@ -118,9 +120,7 @@ export async function exportApiFetch<T = Record<string, unknown>>(
     | 'setting.php'
     | 'save.php'
     | 'scale.php'
-    | 'download.php'
-    | 'wallet_summary.php'
-    | 'notifications.php',
+    | 'download.php',
   opts: {
     method?: 'GET' | 'POST';
     query?: Record<string, string | number | undefined | null>;
@@ -212,6 +212,81 @@ export async function exchangeExportSession(): Promise<{ ok: boolean; message?: 
   }
 }
 
+async function coreJsonApiFetch(
+  fullUrl: string,
+  label: string,
+  opts: {
+    method?: 'GET' | 'POST';
+    query?: Record<string, string | number | undefined | null>;
+    body?: unknown;
+  } = {},
+): Promise<Record<string, unknown>> {
+  const token = getUwangToken();
+  if (!token) {
+    throw new Error('Sesi login tidak aktif. Silakan masuk terlebih dahulu.');
+  }
+
+  const qs = new URLSearchParams();
+  if (opts.query) {
+    Object.entries(opts.query).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '') qs.set(k, String(v));
+    });
+  }
+  const url = `${fullUrl}${qs.toString() ? `?${qs.toString()}` : ''}`;
+
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    Authorization: `Bearer ${token}`,
+  };
+  if (opts.method === 'POST' || opts.body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+  }
+
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method: opts.method || 'GET',
+      headers,
+      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+    });
+  } catch (err) {
+    const detail = err instanceof Error && err.message ? err.message : '';
+    const isGenericFetchErr = !detail || /failed to fetch/i.test(detail);
+    throw new Error(
+      isGenericFetchErr
+        ? `Tidak dapat terhubung ke ${label}. Periksa koneksi internet atau konfigurasi CORS backend.`
+        : `Tidak dapat terhubung ke ${label}: ${detail}`,
+    );
+  }
+
+  const rawText = await res.text().catch(() => '');
+  let data: Record<string, unknown> | null = null;
+  if (rawText) {
+    try {
+      const parsed: unknown = JSON.parse(rawText);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        data = parsed as Record<string, unknown>;
+      }
+    } catch {
+      data = null;
+    }
+  }
+
+  if (!res.ok || res.status >= 400 || (data && data.ok === false)) {
+    const backendError =
+      (data && typeof data.error === 'string' && data.error.trim()) ||
+      (data && typeof data.message === 'string' && data.message.trim()) ||
+      (rawText && !rawText.trim().startsWith('<') ? rawText.trim().slice(0, 240) : '') ||
+      `HTTP ${res.status}`;
+    const err = new Error(backendError) as Error & { status?: number };
+    err.status = res.status;
+    throw err;
+  }
+
+  if (data) return data;
+  return rawText ? { ok: true, raw: rawText } : { ok: true };
+}
+
 export const exportApi = {
   getSetting: (projectId: string) =>
     exportApiFetch<{ ok?: boolean; setting?: ExportSettingPayload }>('setting.php', {
@@ -238,72 +313,23 @@ export const exportApi = {
       responseType: 'blob',
     }),
   getWalletSummary: (projectId: string) =>
-    exportApiFetch<Record<string, unknown>>('wallet_summary.php', {
+    coreJsonApiFetch(WALLET_SUMMARY_API_URL, '/api/wallet_summary.php', {
       method: 'GET',
       query: { project_id: projectId },
     }),
-  allocateWallet: async (payload: {
+  allocateWallet: (payload: {
     project_id: string;
     target_bucket: 'operational' | 'wage';
     amount: number;
     date: string;
     note?: string;
-  }): Promise<Record<string, unknown>> => {
-    const token = getUwangToken();
-    if (!token) {
-      throw new Error('Sesi login tidak aktif. Silakan masuk terlebih dahulu.');
-    }
-
-    let res: Response;
-    try {
-      res = await fetch(ALLOCATE_API_URL, {
-        method: 'POST',
-        headers: {
-          Accept: 'application/json',
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(payload),
-      });
-    } catch (err) {
-      const detail = err instanceof Error && err.message ? err.message : '';
-      const isGenericFetchErr = !detail || /failed to fetch/i.test(detail);
-      throw new Error(
-        isGenericFetchErr
-          ? 'Tidak dapat terhubung ke server alokasi (/api/allocate.php). Periksa koneksi internet atau konfigurasi CORS backend.'
-          : `Tidak dapat terhubung ke server alokasi: ${detail}`,
-      );
-    }
-
-    const rawText = await res.text().catch(() => '');
-    let data: Record<string, unknown> | null = null;
-    if (rawText) {
-      try {
-        const parsed: unknown = JSON.parse(rawText);
-        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-          data = parsed as Record<string, unknown>;
-        }
-      } catch {
-        data = null;
-      }
-    }
-
-    if (!res.ok || res.status >= 400 || (data && data.ok === false)) {
-      const backendError =
-        (data && typeof data.error === 'string' && data.error.trim()) ||
-        (data && typeof data.message === 'string' && data.message.trim()) ||
-        (rawText && !rawText.trim().startsWith('<') ? rawText.trim().slice(0, 240) : '') ||
-        `HTTP ${res.status}`;
-      const err = new Error(backendError) as Error & { status?: number };
-      err.status = res.status;
-      throw err;
-    }
-
-    if (data) return data;
-    return rawText ? { ok: true, raw: rawText } : { ok: true };
-  },
+  }) =>
+    coreJsonApiFetch(ALLOCATE_API_URL, '/api/allocate.php', {
+      method: 'POST',
+      body: payload,
+    }),
   getNotifications: (projectId: string) =>
-    exportApiFetch<Record<string, unknown>>('notifications.php', {
+    coreJsonApiFetch(NOTIFICATIONS_API_URL, '/api/notifications.php', {
       method: 'GET',
       query: { project_id: projectId },
     }),

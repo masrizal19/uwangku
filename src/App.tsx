@@ -42,6 +42,7 @@ import { isExportRoutePath, navigateToExport } from './lib/exportNavigation';
 import {
   computeWalletSummaryFromTx,
   fetchWalletSummary,
+  normalizeWalletSummaryResponse,
   submitWalletAllocation,
 } from './lib/walletSummary';
 import {
@@ -347,7 +348,7 @@ export default function App() {
   }, [user, pid, bundle.tx, exportVersion]);
 
   const refreshNotifications = useCallback(
-    async (targetPid?: string | null) => {
+    async (targetPid?: string | null, summaryOverride?: WalletSummary | null) => {
       const cleanPid = (targetPid !== undefined ? targetPid : pidRef.current)?.trim() || '';
       if (!user || !cleanPid || !getUwangToken()) {
         setServerNotifs([]);
@@ -365,7 +366,7 @@ export default function App() {
           pays: bundle.pays,
           mats: bundle.mats,
           reports: bundle.reports,
-          walletSummary,
+          walletSummary: summaryOverride !== undefined ? summaryOverride : walletSummary,
         });
         if (seq !== notifSeqRef.current || pidRef.current?.trim() !== cleanPid) return;
         setServerNotifs(res.items);
@@ -1152,22 +1153,34 @@ export default function App() {
             onSave: wrap(async (v, validPid) => {
               const bucket: WalletBucket =
                 String(v.target_bucket) === 'wage' ? 'wage' : 'operational';
-              await submitWalletAllocation({
+              const resData = await submitWalletAllocation({
                 project_id: validPid,
                 target_bucket: bucket,
                 amount: Number(v.amount),
                 date: String(v.date || today()),
                 note: String(v.note || ''),
               });
-              const updated = await fetchWalletSummary(validPid, bundle.tx);
+              const hasInlineSummary = Boolean(
+                resData &&
+                  typeof resData === 'object' &&
+                  ((resData.summary && typeof resData.summary === 'object') ||
+                    (resData.data && typeof resData.data === 'object') ||
+                    resData.remaining_balance !== undefined ||
+                    resData.operational_balance !== undefined ||
+                    resData.wage_balance !== undefined),
+              );
+              const updated = hasInlineSummary
+                ? normalizeWalletSummaryResponse(validPid, resData, bundle.tx)
+                : await fetchWalletSummary(validPid, bundle.tx);
               setWalletSummary(updated);
+              void refreshNotifications(validPid, updated);
             }),
           });
           return;
         }
       }
     },
-    [user, activeProject, bundle, projects, walletSummary, syncAll, showToast],
+    [user, activeProject, bundle, projects, walletSummary, syncAll, showToast, refreshNotifications],
   );
 
   const handleAllocate = useCallback(

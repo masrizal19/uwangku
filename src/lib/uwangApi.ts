@@ -26,6 +26,8 @@ export const EXPORT_PUBLIC_URL = String(
 export const EXPORT_BACKEND_URL = `${API_BASE_URL}/export/index-export.php`;
 export const EXPORT_API_BASE_URL = `${API_BASE_URL}/export`;
 export const ALLOCATE_API_URL = `${API_BASE_URL}/allocate.php`;
+export const WALLET_SUMMARY_API_URL = `${API_BASE_URL}/wallet_summary.php`;
+export const NOTIFICATIONS_API_URL = `${API_BASE_URL}/notifications.php`;
 
 export class UwangApiError extends Error {
   status: number;
