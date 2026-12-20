@@ -38,11 +38,14 @@ import {
   setActiveProjectId,
 } from './lib/uwangApi';
 import { uwangService } from './lib/uwangService';
-import { isExportRoutePath, navigateToExport } from './lib/exportNavigation';
+import { exportApi, isExportRoutePath, navigateToExport } from './lib/exportNavigation';
 import {
+  clearCachedWalletSummary,
   computeWalletSummaryFromTx,
-  fetchWalletSummary,
+  hasExplicitWalletSummaryFields,
+  loadCachedWalletSummary,
   normalizeWalletSummaryResponse,
+  saveCachedWalletSummary,
   submitWalletAllocation,
 } from './lib/walletSummary';
 import {
@@ -117,8 +120,11 @@ export default function App() {
   const pidRef = useRef<string | null>(null);
   const syncSeqRef = useRef(0);
   const notifSeqRef = useRef(0);
+  const walletSeqRef = useRef(0);
+  const walletSummaryRef = useRef<WalletSummary | null>(null);
   const inFlightRef = useRef(0);
   pidRef.current = pid;
+  walletSummaryRef.current = walletSummary;
 
   const showToast = useCallback((msg: string, bad = false) => {
     if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
@@ -136,9 +142,12 @@ export default function App() {
   const resetSessionToAuth = useCallback((notice = '') => {
     syncSeqRef.current += 1;
     notifSeqRef.current += 1;
+    walletSeqRef.current += 1;
     clearUwangAuth();
+    clearCachedWalletSummary();
     setActiveProjectId(null);
     pidRef.current = null;
+    walletSummaryRef.current = null;
     setUser(null);
     setProjects([]);
     setPid(null);
@@ -329,19 +338,58 @@ export default function App() {
   useEffect(() => {
     let cancelled = false;
     if (!user || !pid || !getUwangToken()) {
+      walletSummaryRef.current = null;
       setWalletSummary(null);
       return;
     }
     const cleanPid = pid.trim();
     if (!cleanPid) {
+      walletSummaryRef.current = null;
       setWalletSummary(null);
       return;
     }
-    void fetchWalletSummary(cleanPid, bundle.tx).then((summary) => {
-      if (!cancelled) {
-        setWalletSummary(summary);
+    const prevForProject =
+      walletSummaryRef.current && walletSummaryRef.current.project_id === cleanPid
+        ? walletSummaryRef.current
+        : loadCachedWalletSummary(cleanPid);
+    if (prevForProject && (!walletSummaryRef.current || walletSummaryRef.current.project_id !== cleanPid)) {
+      walletSummaryRef.current = prevForProject;
+      setWalletSummary(prevForProject);
+    }
+
+    const seq = ++walletSeqRef.current;
+    void (async () => {
+      try {
+        const raw = await exportApi.getWalletSummary(cleanPid);
+        if (cancelled || seq !== walletSeqRef.current || pidRef.current?.trim() !== cleanPid) {
+          return;
+        }
+        const normalized = normalizeWalletSummaryResponse(
+          cleanPid,
+          raw,
+          bundle.tx,
+          walletSummaryRef.current,
+        );
+        saveCachedWalletSummary(normalized);
+        walletSummaryRef.current = normalized;
+        setWalletSummary(normalized);
+      } catch {
+        // Error 500/jaringan pada wallet_summary.php tidak boleh menimpa saldo terbaru dari allocate.php
+        if (cancelled || seq !== walletSeqRef.current || pidRef.current?.trim() !== cleanPid) {
+          return;
+        }
+        const preserved =
+          walletSummaryRef.current && walletSummaryRef.current.project_id === cleanPid
+            ? walletSummaryRef.current
+            : loadCachedWalletSummary(cleanPid);
+        if (preserved && preserved.source === 'server') {
+          setWalletSummary(preserved);
+        } else {
+          setWalletSummary(computeWalletSummaryFromTx(cleanPid, bundle.tx));
+        }
       }
-    });
+    })();
+
     return () => {
       cancelled = true;
     };
@@ -1160,20 +1208,52 @@ export default function App() {
                 date: String(v.date || today()),
                 note: String(v.note || ''),
               });
-              const hasInlineSummary = Boolean(
-                resData &&
-                  typeof resData === 'object' &&
-                  ((resData.summary && typeof resData.summary === 'object') ||
-                    (resData.data && typeof resData.data === 'object') ||
-                    resData.remaining_balance !== undefined ||
-                    resData.operational_balance !== undefined ||
-                    resData.wage_balance !== undefined),
-              );
-              const updated = hasInlineSummary
-                ? normalizeWalletSummaryResponse(validPid, resData, bundle.tx)
-                : await fetchWalletSummary(validPid, bundle.tx);
-              setWalletSummary(updated);
-              void refreshNotifications(validPid, updated);
+
+              // 1. Jika ok: true dan membawa summary, terapkan langsung ke state/kartu dashboard terlebih dahulu
+              walletSeqRef.current += 1;
+              let latestSummary: WalletSummary | null =
+                walletSummaryRef.current && walletSummaryRef.current.project_id === validPid
+                  ? walletSummaryRef.current
+                  : loadCachedWalletSummary(validPid);
+
+              if (resData?.ok !== false && hasExplicitWalletSummaryFields(resData)) {
+                latestSummary = normalizeWalletSummaryResponse(
+                  validPid,
+                  resData,
+                  bundle.tx,
+                  latestSummary,
+                );
+                saveCachedWalletSummary(latestSummary);
+                walletSummaryRef.current = latestSummary;
+                setWalletSummary(latestSummary);
+              }
+
+              // 2. Refresh wallet_summary.php terpisah dengan try/catch agar HTTP 500 tidak menimpa saldo baru
+              const refreshSeq = walletSeqRef.current;
+              try {
+                const rawWs = await exportApi.getWalletSummary(validPid);
+                if (refreshSeq === walletSeqRef.current && pidRef.current?.trim() === validPid) {
+                  const syncedWs = normalizeWalletSummaryResponse(
+                    validPid,
+                    rawWs,
+                    bundle.tx,
+                    latestSummary,
+                  );
+                  saveCachedWalletSummary(syncedWs);
+                  latestSummary = syncedWs;
+                  walletSummaryRef.current = syncedWs;
+                  setWalletSummary(syncedWs);
+                }
+              } catch {
+                // Pertahankan saldo yang baru diterapkan dari respons allocate.php
+              }
+
+              // 3. Refresh notifications.php terpisah dengan try/catch agar HTTP 500 tidak menimpa/menyembunyikan saldo
+              try {
+                await refreshNotifications(validPid, latestSummary);
+              } catch {
+                // Abaikan error notifikasi agar pembaruan saldo tetap aman
+              }
             }),
           });
           return;
