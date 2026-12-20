@@ -25,6 +25,7 @@ export const EXPORT_PUBLIC_URL = String(
 
 export const EXPORT_BACKEND_URL = `${API_BASE_URL}/export/index-export.php`;
 export const EXPORT_API_BASE_URL = `${API_BASE_URL}/export`;
+export const ALLOCATE_API_URL = `${API_BASE_URL}/allocate.php`;
 
 export class UwangApiError extends Error {
   status: number;

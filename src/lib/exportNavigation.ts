@@ -1,4 +1,5 @@
 import {
+  ALLOCATE_API_URL,
   EXPORT_API_BASE_URL,
   EXPORT_BACKEND_URL,
   EXPORT_PUBLIC_URL,
@@ -119,7 +120,6 @@ export async function exportApiFetch<T = Record<string, unknown>>(
     | 'scale.php'
     | 'download.php'
     | 'wallet_summary.php'
-    | 'allocate.php'
     | 'notifications.php',
   opts: {
     method?: 'GET' | 'POST';
@@ -242,17 +242,66 @@ export const exportApi = {
       method: 'GET',
       query: { project_id: projectId },
     }),
-  allocateWallet: (payload: {
+  allocateWallet: async (payload: {
     project_id: string;
     target_bucket: 'operational' | 'wage';
     amount: number;
     date: string;
     note?: string;
-  }) =>
-    exportApiFetch<Record<string, unknown>>('allocate.php', {
-      method: 'POST',
-      body: payload,
-    }),
+  }): Promise<Record<string, unknown>> => {
+    const token = getUwangToken();
+    if (!token) {
+      throw new Error('Sesi login tidak aktif. Silakan masuk terlebih dahulu.');
+    }
+
+    let res: Response;
+    try {
+      res = await fetch(ALLOCATE_API_URL, {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(payload),
+      });
+    } catch (err) {
+      const detail = err instanceof Error && err.message ? err.message : '';
+      const isGenericFetchErr = !detail || /failed to fetch/i.test(detail);
+      throw new Error(
+        isGenericFetchErr
+          ? 'Tidak dapat terhubung ke server alokasi (/api/allocate.php). Periksa koneksi internet atau konfigurasi CORS backend.'
+          : `Tidak dapat terhubung ke server alokasi: ${detail}`,
+      );
+    }
+
+    const rawText = await res.text().catch(() => '');
+    let data: Record<string, unknown> | null = null;
+    if (rawText) {
+      try {
+        const parsed: unknown = JSON.parse(rawText);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          data = parsed as Record<string, unknown>;
+        }
+      } catch {
+        data = null;
+      }
+    }
+
+    if (!res.ok || res.status >= 400 || (data && data.ok === false)) {
+      const backendError =
+        (data && typeof data.error === 'string' && data.error.trim()) ||
+        (data && typeof data.message === 'string' && data.message.trim()) ||
+        (rawText && !rawText.trim().startsWith('<') ? rawText.trim().slice(0, 240) : '') ||
+        `HTTP ${res.status}`;
+      const err = new Error(backendError) as Error & { status?: number };
+      err.status = res.status;
+      throw err;
+    }
+
+    if (data) return data;
+    return rawText ? { ok: true, raw: rawText } : { ok: true };
+  },
   getNotifications: (projectId: string) =>
     exportApiFetch<Record<string, unknown>>('notifications.php', {
       method: 'GET',
