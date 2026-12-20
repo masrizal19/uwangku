@@ -32,9 +32,12 @@ import {
 import { THEME_KEY, applySavedTheme, getSavedTheme } from './lib/theme';
 import {
   UwangApiError,
+  clearCachedProjects,
   clearUwangAuth,
   getActiveProjectId,
   getUwangToken,
+  loadCachedProjects,
+  saveCachedProjects,
   setActiveProjectId,
 } from './lib/uwangApi';
 import { uwangService } from './lib/uwangService';
@@ -146,6 +149,7 @@ export default function App() {
     walletSeqRef.current += 1;
     clearUwangAuth();
     clearCachedWalletSummary();
+    clearCachedProjects();
     setActiveProjectId(null);
     pidRef.current = null;
     walletSummaryRef.current = null;
@@ -224,6 +228,7 @@ export default function App() {
 
         if (nextPid === desired || nextPid === synced.activeProjectId || !desired) {
           setBundle(synced.bundle);
+          saveCachedProjects(targetUser.id, list, nextPid);
           const merged = mergeSyncWalletSummary(
             nextPid,
             synced.bundle.tx,
@@ -237,14 +242,17 @@ export default function App() {
           if (seq !== syncSeqRef.current) {
             return { ok: true };
           }
-          if (follow.projects.length > 0) {
-            setProjects(
-              preserved && !follow.projects.some((p) => p.id === preserved.id)
+          const finalList =
+            follow.projects.length > 0
+              ? preserved && !follow.projects.some((p) => p.id === preserved.id)
                 ? [preserved, ...follow.projects]
-                : follow.projects,
-            );
+                : follow.projects
+              : list;
+          if (follow.projects.length > 0) {
+            setProjects(finalList);
           }
           setBundle(follow.bundle);
+          saveCachedProjects(targetUser.id, finalList, nextPid);
           const merged = mergeSyncWalletSummary(
             nextPid,
             follow.bundle.tx,
@@ -265,7 +273,28 @@ export default function App() {
           return { ok: false, unauthorized: true, error: err.message };
         }
         const msg = err instanceof Error ? err.message : 'Error';
-        setError('Gagal memuat proyek: ' + msg);
+        const cached = loadCachedProjects(targetUser.id);
+        if (cached && cached.projects.length > 0) {
+          const fallbackPid =
+            (pidRef.current && cached.projects.some((p) => p.id === pidRef.current)
+              ? pidRef.current
+              : cached.activeProjectId && cached.projects.some((p) => p.id === cached.activeProjectId)
+                ? cached.activeProjectId
+                : (cached.projects.find((p) => p.status === 'active') || cached.projects[0]).id) || null;
+          setProjects(cached.projects);
+          setPid(fallbackPid);
+          pidRef.current = fallbackPid;
+          if (fallbackPid) {
+            const cachedWallet = loadCachedWalletSummary(fallbackPid);
+            if (cachedWallet && (!walletSummaryRef.current || walletSummaryRef.current.project_id !== fallbackPid)) {
+              walletSummaryRef.current = cachedWallet;
+              setWalletSummary(cachedWallet);
+            }
+          }
+          setError(`Gagal memuat proyek: ${msg} — Menampilkan cache lokal baca-saja.`);
+        } else {
+          setError(`Gagal memuat proyek: ${msg}`);
+        }
         return { ok: false, error: msg };
       } finally {
         inFlightRef.current = Math.max(0, inFlightRef.current - 1);
@@ -323,7 +352,29 @@ export default function App() {
           resetSessionToAuth(err.message);
         } else if (cachedUser && cachedUser.id) {
           setUser(cachedUser);
-          setError('Gagal terhubung ke server: ' + (err instanceof Error ? err.message : 'Error'));
+          const cached = loadCachedProjects(cachedUser.id);
+          const errMsg = err instanceof Error ? err.message : 'Error';
+          if (cached && cached.projects.length > 0) {
+            const fallbackPid =
+              (savedPid && cached.projects.some((p) => p.id === savedPid)
+                ? savedPid
+                : cached.activeProjectId && cached.projects.some((p) => p.id === cached.activeProjectId)
+                  ? cached.activeProjectId
+                  : (cached.projects.find((p) => p.status === 'active') || cached.projects[0]).id) || null;
+            setProjects(cached.projects);
+            setPid(fallbackPid);
+            pidRef.current = fallbackPid;
+            if (fallbackPid) {
+              const cachedWallet = loadCachedWalletSummary(fallbackPid);
+              if (cachedWallet) {
+                walletSummaryRef.current = cachedWallet;
+                setWalletSummary(cachedWallet);
+              }
+            }
+            setError(`Gagal terhubung ke server: ${errMsg} — Menampilkan cache lokal baca-saja.`);
+          } else {
+            setError(`Gagal terhubung ke server: ${errMsg}`);
+          }
         } else {
           resetSessionToAuth(err instanceof Error ? err.message : 'Gagal memverifikasi sesi');
         }
@@ -1565,6 +1616,11 @@ export default function App() {
             reports={bundle.reports}
             notifs={notifs}
             walletSummary={walletSummary}
+            loadError={error}
+            onReload={() => {
+              setError(null);
+              void refetch(user, pidRef.current);
+            }}
             onNavigate={navigate}
             onOpenForm={openForm}
             onAllocate={handleAllocate}
