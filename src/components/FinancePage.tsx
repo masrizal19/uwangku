@@ -4,9 +4,15 @@ import {
   FinanceFilter,
   FormKind,
   Project,
+  RekapPeriodMode,
   Transaction,
   WorkerPayment,
 } from '../types';
+import {
+  PERIOD_OPTIONS,
+  isDateInRange,
+  resolvePeriodRange,
+} from '../lib/rekapUtils';
 import { isWageCategory, rp, spawnRipple } from '../lib/store';
 import { resolveSafeMediaUrl } from '../lib/uwangApi';
 import { uwangService } from '../lib/uwangService';
@@ -53,30 +59,48 @@ export const FinancePage: React.FC<FinancePageProps> = ({
   const [previewTitle, setPreviewTitle] = useState<string>('');
   const [loadingReceiptId, setLoadingReceiptId] = useState<string | null>(null);
   const [receiptError, setReceiptError] = useState<string>('');
+  const [periodMode, setPeriodMode] = useState<RekapPeriodMode>('all');
+  const [customStart, setCustomStart] = useState<string>('');
+  const [customEnd, setCustomEnd] = useState<string>('');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const selectAllRef = useRef<HTMLInputElement | null>(null);
+
+  const periodRange = useMemo(
+    () =>
+      resolvePeriodRange(periodMode, {
+        project,
+        transactions: tx,
+        selectedWeek: 1,
+        customStart,
+        customEnd,
+      }),
+    [periodMode, project, tx, customStart, customEnd],
+  );
 
   const q = searchQuery.toLowerCase();
   const filtered = useMemo(
     () =>
       [...tx]
+        .filter((t) => isDateInRange(t.date, periodRange))
         .filter(
           (t) =>
             (filter === 'all' ||
-              (filter === 'wage' ? isWageCategory(t.category) : t.type === filter)) &&
-            (!q || `${t.category} ${t.party} ${t.note}`.toLowerCase().includes(q)),
+              (filter === 'wage'
+                ? t.type === 'expense' && isWageCategory(t.category)
+                : t.type === filter)) &&
+            (!q || `${t.category} ${t.party} ${t.note} ${t.date}`.toLowerCase().includes(q)),
         )
         .sort((a, b) => {
           const orderDiff = (b.display_order || 0) - (a.display_order || 0);
           if (orderDiff !== 0) return orderDiff;
           return `${b.date || ''} ${b.time || ''}`.localeCompare(`${a.date || ''} ${a.time || ''}`);
         }),
-    [tx, filter, q],
+    [tx, periodRange, filter, q],
   );
 
   useEffect(() => {
     setSelectedIds(new Set());
-  }, [project?.id, filter, searchQuery, selectionVersion]);
+  }, [project?.id, filter, periodMode, customStart, customEnd, searchQuery, selectionVersion]);
 
   useEffect(() => {
     const valid = new Set(tx.map((t) => t.id));
@@ -171,18 +195,57 @@ export const FinancePage: React.FC<FinancePageProps> = ({
 
   return (
     <>
-      <div className="uwang-chips">
-        {CHIPS.map((c) => (
-          <button
-            key={c.key}
-            type="button"
-            className={`uwang-chip ${filter === c.key ? 'on' : ''}`}
-            onPointerDown={spawnRipple}
-            onClick={() => onFilterChange(c.key)}
+      <div
+        className="uwang-row"
+        style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}
+      >
+        <div className="uwang-chips" style={{ marginBottom: 0 }}>
+          {CHIPS.map((c) => (
+            <button
+              key={c.key}
+              type="button"
+              className={`uwang-chip ${filter === c.key ? 'on' : ''}`}
+              onPointerDown={spawnRipple}
+              onClick={() => onFilterChange(c.key)}
+            >
+              {c.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="uwang-row" style={{ flexWrap: 'wrap', gap: 8 }}>
+          <select
+            className="uwang-sel"
+            style={{ width: 180 }}
+            aria-label="Filter periode keuangan"
+            value={periodMode}
+            onChange={(e) => setPeriodMode(e.target.value as RekapPeriodMode)}
           >
-            {c.label}
-          </button>
-        ))}
+            {PERIOD_OPTIONS.filter((o) => o.value !== 'project_week').map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+          {periodMode === 'custom' && (
+            <>
+              <input
+                type="date"
+                value={customStart}
+                onChange={(e) => setCustomStart(e.target.value)}
+                aria-label="Tanggal mulai"
+                style={{ width: 148, padding: '7px 10px', fontSize: 12 }}
+              />
+              <input
+                type="date"
+                value={customEnd}
+                onChange={(e) => setCustomEnd(e.target.value)}
+                aria-label="Tanggal selesai"
+                style={{ width: 148, padding: '7px 10px', fontSize: 12 }}
+              />
+            </>
+          )}
+        </div>
       </div>
 
       <div

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { BulkDeleteItem, FormKind, Project, Worker, WorkerPayment } from '../types';
+import { BulkDeleteItem, FormKind, Project, Transaction, Worker, WorkerPayment } from '../types';
+import { extractWorkersFromWageTransactions } from '../lib/rekapUtils';
 import { rp, spawnRipple, weekKey } from '../lib/store';
 import { getWorkerWeeklyStatus } from './DashboardPage';
 import { EmptyProjectCard } from './EmptyProjectCard';
@@ -7,6 +8,7 @@ import { C, Icon } from './Icons';
 
 interface WorkersPageProps {
   project: Project | undefined;
+  tx: Transaction[];
   workers: Worker[];
   pays: WorkerPayment[];
   busy?: boolean;
@@ -15,10 +17,14 @@ interface WorkersPageProps {
   onDeleteWorker: (w: Worker) => void;
   onDeletePay: (p: WorkerPayment, workerName: string) => void;
   onBulkDeletePays: (items: BulkDeleteItem[]) => void;
+  onSyncWorkersFromTx: (
+    items: ReturnType<typeof extractWorkersFromWageTransactions>,
+  ) => Promise<void>;
 }
 
 export const WorkersPage: React.FC<WorkersPageProps> = ({
   project,
+  tx,
   workers,
   pays,
   busy = false,
@@ -27,9 +33,16 @@ export const WorkersPage: React.FC<WorkersPageProps> = ({
   onDeleteWorker,
   onDeletePay,
   onBulkDeletePays,
+  onSyncWorkersFromTx,
 }) => {
   const [selectedPayIds, setSelectedPayIds] = useState<Set<string>>(() => new Set());
+  const [syncingWorkers, setSyncingWorkers] = useState(false);
   const selectAllRef = useRef<HTMLInputElement | null>(null);
+
+  const wageTxCandidates = useMemo(
+    () => (project ? extractWorkersFromWageTransactions(project.id, tx) : []),
+    [project, tx],
+  );
 
   const sortedPays = useMemo(
     () =>
@@ -93,8 +106,27 @@ export const WorkersPage: React.FC<WorkersPageProps> = ({
 
   return (
     <>
-      <div className="uwang-row" style={{ marginBottom: 6 }}>
+      <div className="uwang-row" style={{ marginBottom: 6, flexWrap: 'wrap', gap: 8 }}>
         <small className="uwang-sp">Minggu mulai {weekKey()}</small>
+        <button
+          type="button"
+          className="uwang-btn ghost sm"
+          disabled={busy || syncingWorkers || wageTxCandidates.length === 0}
+          onPointerDown={spawnRipple}
+          onClick={async () => {
+            setSyncingWorkers(true);
+            try {
+              await onSyncWorkersFromTx(wageTxCandidates);
+            } finally {
+              setSyncingWorkers(false);
+            }
+          }}
+        >
+          <Icon name="uplus" size={14} strokeWidth={2.2} />
+          {syncingWorkers
+            ? 'Menyinkronkan...'
+            : `Sinkronkan dari Transaksi Upah (${wageTxCandidates.length})`}
+        </button>
         <button
           type="button"
           className="uwang-btn pri sm"
@@ -225,6 +257,7 @@ export const WorkersPage: React.FC<WorkersPageProps> = ({
           sortedPays.map((p) => {
             const w = workers.find((x) => x.id === p.worker_id);
             const name = (w?.name || p.worker_name || p.note || 'Tukang / Pekerja').trim();
+            const roleText = (w?.role || p.worker_role || '').trim();
             const noteText =
               p.note && p.note.trim() && p.note.trim() !== name ? ` · ${p.note.trim()}` : '';
             return (
@@ -248,6 +281,9 @@ export const WorkersPage: React.FC<WorkersPageProps> = ({
                 </span>
                 <div className="uwang-li-main">
                   <b style={{ fontWeight: 500 }}>{name}</b>
+                  {roleText ? (
+                    <small style={{ marginLeft: 6, color: 'var(--pri)' }}>({roleText})</small>
+                  ) : null}
                   <br />
                   <small>
                     {p.date || '-'} {p.time || ''} · {p.method}

@@ -98,6 +98,25 @@ export const ProjectsPage: React.FC<ProjectsPageProps> = ({
                 <div className="uwang-big" style={{ fontSize: 20 }}>
                   {rp(p.budget_amount)}
                 </div>
+                {(p.start_date || p.end_date) && (
+                  <small style={{ display: 'block', marginTop: 4 }}>
+                    Periode: {p.start_date || '-'} s.d. {p.end_date || 'Berjalan'}
+                  </small>
+                )}
+                {p.description && (
+                  <small
+                    style={{
+                      display: 'block',
+                      marginTop: 2,
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                    }}
+                    title={p.description}
+                  >
+                    {p.description}
+                  </small>
+                )}
               </div>
               <div className="uwang-row" style={{ flexWrap: 'wrap' }}>
                 <button

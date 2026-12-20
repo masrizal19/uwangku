@@ -5,6 +5,7 @@ import {
   UWANG_TOKEN_KEY,
   uwangApiClient,
 } from './uwangApi';
+import { isWageTxCategory } from './rekapUtils';
 
 export const TOKEN_KEY = UWANG_TOKEN_KEY;
 export const SESSION_KEY = UWANG_SESSION_KEY;
@@ -28,10 +29,8 @@ export const weekKey = (): string => {
   return ymd(d);
 };
 
-export const isWageCategory = (category: string | null | undefined): boolean => {
-  const normalized = String(category || '').trim().toLowerCase();
-  return normalized === 'upah tukang' || normalized === 'upah_tukang';
-};
+export const isWageCategory = (category: string | null | undefined): boolean =>
+  isWageTxCategory(category);
 
 export const storage = {
   get<T>(key: string): T | null {

@@ -18,6 +18,9 @@ export interface Project {
   budget_amount: number;
   wallet_id: string;
   status: 'active' | 'archived';
+  start_date?: string;
+  end_date?: string;
+  description?: string;
 }
 
 export interface Transaction {
@@ -37,6 +40,8 @@ export interface Transaction {
   reference_id: string | null;
   receipt_url?: string | null;
   receipt_id?: string | null;
+  import_hash?: string | null;
+  status?: string;
 }
 
 export type BulkDeleteKind = 'tx' | 'pay' | 'mlog';
@@ -76,6 +81,8 @@ export interface Worker {
   name: string;
   role: string;
   wage: number;
+  phone?: string;
+  is_active?: boolean;
 }
 
 export interface WorkerPayment {
@@ -83,12 +90,14 @@ export interface WorkerPayment {
   project_id: string;
   worker_id: string;
   worker_name?: string;
+  worker_role?: string;
   note?: string;
   amount: number;
   method: string;
   date: string;
   time: string;
   week: string;
+  import_hash?: string | null;
 }
 
 export interface DailyReport {
@@ -148,8 +157,24 @@ export interface AuthActionResult {
   message?: string;
 }
 
-export type PageKey = 'home' | 'fin' | 'mat' | 'wrk' | 'rep' | 'prj';
+export type PageKey = 'home' | 'fin' | 'mat' | 'wrk' | 'rep' | 'prj' | 'rekap';
 export type FinanceFilter = 'all' | 'income' | 'expense' | 'wage';
+export type RekapPeriodMode =
+  | 'all'
+  | 'today'
+  | 'week'
+  | 'project_week'
+  | 'month'
+  | 'year'
+  | 'custom';
+export type RekapCategoryKey =
+  | 'all'
+  | 'income'
+  | 'material'
+  | 'wage'
+  | 'transport'
+  | 'operational'
+  | 'other';
 
 export type FormKind =
   | 'income'

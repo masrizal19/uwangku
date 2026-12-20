@@ -73,6 +73,9 @@ function normalizeUser(raw: unknown): User | null {
 
 function normalizeProject(raw: RawObj): Project {
   const id = str(raw.id);
+  const startDate = str(raw.start_date ?? '').trim();
+  const endDate = str(raw.end_date ?? '').trim();
+  const description = str(raw.description ?? '').trim();
   return {
     id,
     user_id: str(raw.user_id ?? ''),
@@ -80,11 +83,16 @@ function normalizeProject(raw: RawObj): Project {
     budget_amount: num(raw.budget_amount ?? raw.budget ?? 0),
     wallet_id: str(raw.wallet_id ?? `w_${id}`),
     status: raw.status === 'archived' ? 'archived' : 'active',
+    ...(startDate ? { start_date: startDate } : {}),
+    ...(endDate ? { end_date: endDate } : {}),
+    ...(description ? { description } : {}),
   };
 }
 
 function normalizeTransaction(raw: RawObj, idx: number): Transaction {
   const receiptRaw = str(raw.receipt_url ?? raw.receipt ?? '');
+  const importHash = str(raw.import_hash ?? '').trim();
+  const status = str(raw.status ?? 'Berhasil').trim();
   return {
     id: str(raw.id),
     user_id: str(raw.user_id ?? ''),
@@ -108,6 +116,8 @@ function normalizeTransaction(raw: RawObj, idx: number): Transaction {
       raw.receipt_id !== undefined && raw.receipt_id !== null && raw.receipt_id !== ''
         ? str(raw.receipt_id)
         : null,
+    ...(importHash ? { import_hash: importHash } : {}),
+    status: status || 'Berhasil',
   };
 }
 
@@ -141,25 +151,32 @@ function normalizeMaterialTx(raw: RawObj): MaterialTx {
 }
 
 function normalizeWorker(raw: RawObj): Worker {
+  const phone = str(raw.phone ?? '').trim();
   return {
     id: str(raw.id),
     project_id: str(raw.project_id ?? ''),
     name: str(raw.name ?? ''),
     role: str(raw.role ?? ''),
     wage: num(raw.wage ?? 0),
+    ...(phone ? { phone } : {}),
+    is_active: raw.is_active !== undefined ? Boolean(Number(raw.is_active) || raw.is_active === true) : true,
   };
 }
 
 function normalizeWorkerPayment(raw: RawObj): WorkerPayment {
   const workerObj = raw.worker && typeof raw.worker === 'object' ? (raw.worker as RawObj) : null;
-  const workerName = str(raw.worker_name ?? raw.name ?? workerObj?.name ?? '');
-  const note = str(raw.note ?? raw.description ?? '');
+  const workerName = str(raw.worker_name ?? raw.name ?? workerObj?.name ?? '').trim();
+  const workerRole = str(raw.worker_role ?? raw.role ?? workerObj?.role ?? '').trim();
+  const note = str(raw.note ?? raw.description ?? '').trim();
+  const importHash = str(raw.import_hash ?? '').trim();
   return {
     id: str(raw.id),
     project_id: str(raw.project_id ?? ''),
     worker_id: str(raw.worker_id ?? ''),
     ...(workerName ? { worker_name: workerName } : {}),
+    ...(workerRole ? { worker_role: workerRole } : {}),
     ...(note ? { note } : {}),
+    ...(importHash ? { import_hash: importHash } : {}),
     amount: num(raw.amount ?? 0),
     method: str(raw.method ?? 'Tunai'),
     date: str(raw.date ?? ''),
@@ -492,16 +509,27 @@ export const uwangService = {
     return list.map(normalizeProject);
   },
 
-  async addProject(v: { name: string; budget: number }): Promise<Project> {
+  async addProject(v: {
+    name: string;
+    budget: number;
+    start_date?: string;
+    end_date?: string;
+    description?: string;
+  }): Promise<Project> {
     const cleanName = v.name.trim();
     if (!cleanName) throw new Error('Nama proyek wajib diisi');
     const budget = Number.isFinite(v.budget) ? v.budget : 0;
 
-    const res = await uwangApiClient.post<RawObj>('/projects.php', {
+    const payload: RawObj = {
       name: cleanName,
       budget,
       budget_amount: budget,
-    });
+    };
+    if (v.start_date?.trim()) payload.start_date = v.start_date.trim();
+    if (v.end_date?.trim()) payload.end_date = v.end_date.trim();
+    if (v.description?.trim()) payload.description = v.description.trim();
+
+    const res = await uwangApiClient.post<RawObj>('/projects.php', payload);
 
     const dataObj =
       res.data && typeof res.data === 'object' ? (res.data as RawObj) : null;
@@ -522,6 +550,9 @@ export const uwangService = {
       name: candidate?.name ?? cleanName,
       budget_amount: candidate?.budget_amount ?? candidate?.budget ?? budget,
       status: candidate?.status ?? 'active',
+      start_date: candidate?.start_date ?? v.start_date ?? '',
+      end_date: candidate?.end_date ?? v.end_date ?? '',
+      description: candidate?.description ?? v.description ?? '',
     });
 
     if (!project.id) {
@@ -532,18 +563,29 @@ export const uwangService = {
     return project;
   },
 
-  async editProject(id: string, v: { name: string; budget: number }) {
+  async editProject(
+    id: string,
+    v: {
+      name: string;
+      budget: number;
+      start_date?: string;
+      end_date?: string;
+      description?: string;
+    },
+  ) {
     if (!v.name.trim()) throw new Error('Nama proyek wajib diisi');
-    return uwangApiClient.put(
-      '/projects.php',
-      {
-        id,
-        name: v.name.trim(),
-        budget: v.budget || 0,
-        budget_amount: v.budget || 0,
-      },
-      { query: { id } },
-    );
+    const payload: RawObj = {
+      action: 'update',
+      id,
+      name: v.name.trim(),
+      budget: v.budget || 0,
+      budget_amount: v.budget || 0,
+    };
+    if (v.start_date !== undefined) payload.start_date = v.start_date.trim() || null;
+    if (v.end_date !== undefined) payload.end_date = v.end_date.trim() || null;
+    if (v.description !== undefined) payload.description = v.description.trim();
+
+    return uwangApiClient.post('/projects.php', payload, { query: { action: 'update', id } });
   },
 
   async setStatus(id: string, status: 'active' | 'archived') {
@@ -675,6 +717,23 @@ export const uwangService = {
         reset_stock: resetStock,
       },
       { query: { action: 'reset_project', project_id: validPid } },
+    );
+  },
+
+  async saveTransactionOrder(
+    pid: string,
+    orders: { id: string; display_order: number }[],
+  ) {
+    const validPid = requireProjectId(pid);
+    return uwangApiClient.post(
+      '/transactions.php',
+      {
+        action: 'reorder',
+        project_id: validPid,
+        orders,
+        items: orders,
+      },
+      { query: { action: 'reorder', project_id: validPid } },
     );
   },
 
@@ -864,6 +923,109 @@ export const uwangService = {
       { action: 'delete_payment', id, payment_id: id, project_id: validPid },
       { query: { action: 'delete_payment', payment_id: id, project_id: validPid } },
     );
+  },
+
+  async syncWorkersFromWageTx(
+    pid: string,
+    items: {
+      tx_id: string;
+      name: string;
+      role: string;
+      amount: number;
+      date: string;
+      time: string;
+      method: string;
+      note: string;
+      import_hash: string;
+    }[],
+    existingWorkers: Worker[],
+  ): Promise<{
+    mode: 'server' | 'workers_only';
+    workersAdded: number;
+    paysAdded: number;
+    skipped: number;
+    message: string;
+  }> {
+    const validPid = requireProjectId(pid);
+    if (items.length === 0) {
+      return {
+        mode: 'server',
+        workersAdded: 0,
+        paysAdded: 0,
+        skipped: 0,
+        message: 'Tidak ada transaksi Upah Tukang untuk disinkronkan.',
+      };
+    }
+
+    try {
+      const res = await uwangApiClient.post<RawObj>(
+        '/workers.php',
+        {
+          action: 'sync_from_tx',
+          project_id: validPid,
+          skip_transaction: true,
+          items,
+        },
+        { query: { action: 'sync_from_tx', project_id: validPid } },
+      );
+      if (res && res.ok !== false) {
+        const inner = unwrap<RawObj>(res);
+        const workersAdded = num(inner.workers_added ?? res.workers_added ?? 0);
+        const paysAdded = num(inner.pays_added ?? inner.inserted ?? res.pays_added ?? 0);
+        const skipped = num(inner.skipped ?? res.skipped ?? 0);
+        return {
+          mode: 'server',
+          workersAdded,
+          paysAdded,
+          skipped,
+          message:
+            str(res.message ?? inner.message) ||
+            `Sinkronisasi selesai: ${workersAdded} pekerja baru, ${paysAdded} riwayat upah masuk, ${skipped} dilewati.`,
+        };
+      }
+    } catch {
+      // Backend workers.php belum mendukung action sync_from_tx -> sinkronkan pekerja baru saja
+      // agar tidak memicu double-counting di uwang_transactions.
+    }
+
+    const existingNames = new Set(
+      existingWorkers.map((w) => w.name.trim().toLowerCase()).filter(Boolean),
+    );
+    const uniqueNew = new Map<string, { name: string; role: string }>();
+    for (const item of items) {
+      const key = item.name.trim().toLowerCase();
+      if (!key || existingNames.has(key) || uniqueNew.has(key)) continue;
+      uniqueNew.set(key, { name: item.name.trim(), role: item.role.trim() || 'Tukang' });
+    }
+
+    let workersAdded = 0;
+    let skipped = items.length;
+    for (const entry of uniqueNew.values()) {
+      await uwangApiClient.post(
+        '/workers.php',
+        {
+          action: 'save',
+          project_id: validPid,
+          name: entry.name,
+          role: entry.role,
+          wage: 0,
+        },
+        { query: { action: 'save', project_id: validPid } },
+      );
+      workersAdded += 1;
+      skipped = Math.max(0, skipped - 1);
+    }
+
+    return {
+      mode: 'workers_only',
+      workersAdded,
+      paysAdded: 0,
+      skipped,
+      message:
+        workersAdded > 0
+          ? `${workersAdded} pekerja baru ditambahkan (tanpa menggandakan transaksi). Jalankan SQL sync untuk melengkapi riwayat upah di uwang_worker_pays.`
+          : 'Semua nama pekerja sudah terdaftar. Jalankan SQL sync di phpMyAdmin untuk melengkapi uwang_worker_pays tanpa double counting.',
+    };
   },
 
   // ===== Settings & Profile: settings.php =====

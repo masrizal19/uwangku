@@ -43,6 +43,7 @@ import { FinancePage } from './components/FinancePage';
 import { C } from './components/Icons';
 import { MaterialsPage } from './components/MaterialsPage';
 import { MutasiScanView } from './components/MutasiScanView';
+import { RekapKeuanganView } from './components/RekapKeuanganView';
 import { ProjectsPage } from './components/ProjectsPage';
 import { ReportsPage } from './components/ReportsPage';
 import { SettingsSheet, SheetModal } from './components/SheetModal';
@@ -710,11 +711,17 @@ export default function App() {
             fields: [
               txt('name', 'Nama proyek', true),
               { n: 'budget', l: 'Budget (Rp)', t: 'number' },
+              { n: 'start_date', l: 'Tanggal mulai', t: 'date' },
+              { n: 'end_date', l: 'Target selesai', t: 'date' },
+              area('description', 'Deskripsi / Lokasi proyek'),
             ],
             onSave: async (v): Promise<SheetSaveResult> => {
               const created = await uwangService.addProject({
                 name: String(v.name),
                 budget: Number(v.budget),
+                start_date: String(v.start_date || ''),
+                end_date: String(v.end_date || ''),
+                description: String(v.description || ''),
               });
               setActiveProjectId(created.id);
               pidRef.current = created.id;
@@ -985,11 +992,17 @@ export default function App() {
             fields: [
               txt('name', 'Nama proyek', true, p.name),
               { n: 'budget', l: 'Budget (Rp)', t: 'number', v: p.budget_amount },
+              { n: 'start_date', l: 'Tanggal mulai', t: 'date', v: p.start_date || '' },
+              { n: 'end_date', l: 'Target selesai', t: 'date', v: p.end_date || '' },
+              area('description', 'Deskripsi / Lokasi proyek', p.description || ''),
             ],
             onSave: wrap((v) =>
               uwangService.editProject(p.id, {
                 name: String(v.name),
                 budget: Number(v.budget),
+                start_date: String(v.start_date || ''),
+                end_date: String(v.end_date || ''),
+                description: String(v.description || ''),
               }),
             ),
           });
@@ -1128,11 +1141,7 @@ export default function App() {
   };
 
   const handleOpenExport = () => {
-    if (!activeProject) {
-      showToast('Pilih atau buat proyek dulu', true);
-      return;
-    }
-    setExportOpen(true);
+    navigate('rekap');
   };
 
   const handleOpenMutasi = () => {
@@ -1260,6 +1269,7 @@ export default function App() {
         {page === 'wrk' && (
           <WorkersPage
             project={activeProject}
+            tx={bundle.tx}
             workers={bundle.workers}
             pays={bundle.pays}
             busy={actionBusy}
@@ -1279,6 +1289,40 @@ export default function App() {
               )
             }
             onBulkDeletePays={handleBulkDelete}
+            onSyncWorkersFromTx={async (items) => {
+              const validPid = (pidRef.current || activeProject?.id || '').trim();
+              if (!validPid) {
+                showToast('Pilih proyek aktif terlebih dahulu', true);
+                return;
+              }
+              setActionBusy(true);
+              try {
+                const result = await uwangService.syncWorkersFromWageTx(
+                  validPid,
+                  items.map((x) => ({
+                    tx_id: x.txId,
+                    name: x.name,
+                    role: x.role,
+                    amount: x.amount,
+                    date: x.date,
+                    time: x.time,
+                    method: x.method,
+                    note: x.note,
+                    import_hash: x.importHash,
+                  })),
+                  bundle.workers,
+                );
+                await syncAll(validPid);
+                showToast(result.message, false);
+              } catch (err) {
+                showToast(
+                  err instanceof Error ? err.message : 'Gagal menyinkronkan pekerja',
+                  true,
+                );
+              } finally {
+                setActionBusy(false);
+              }
+            }}
           />
         )}
 
@@ -1294,6 +1338,22 @@ export default function App() {
                   uwangService.delReport(r.id, (pidRef.current || activeProject?.id || '').trim()),
               )
             }
+          />
+        )}
+
+        {page === 'rekap' && (
+          <RekapKeuanganView
+            project={activeProject}
+            tx={bundle.tx}
+            mats={bundle.mats}
+            mlog={bundle.mlog}
+            workers={bundle.workers}
+            pays={bundle.pays}
+            reports={bundle.reports}
+            exportVersion={exportVersion}
+            onRefresh={handleRefreshExport}
+            onOpenForm={openForm}
+            onNotify={showToast}
           />
         )}
 
@@ -1372,6 +1432,7 @@ export default function App() {
         reports={bundle.reports}
         exportVersion={exportVersion}
         onRefresh={handleRefreshExport}
+        onOpenForm={openForm}
         onClose={() => setExportOpen(false)}
         onNotify={showToast}
       />

@@ -9,6 +9,7 @@ const NAV_ITEMS: { key: PageKey; icon: IconName; label: string }[] = [
   { key: 'mat', icon: 'box', label: 'Material' },
   { key: 'wrk', icon: 'users', label: 'Pekerja' },
   { key: 'rep', icon: 'list', label: 'Laporan' },
+  { key: 'rekap', icon: 'chart', label: 'Rekap & Export' },
   { key: 'prj', icon: 'folder', label: 'Proyek' },
 ];
 
@@ -18,6 +19,7 @@ const PAGE_TITLES: Record<PageKey, string> = {
   mat: 'Material',
   wrk: 'Pekerja',
   rep: 'Laporan Harian',
+  rekap: 'Rekap & Export',
   prj: 'Proyek Saya',
 };
 
