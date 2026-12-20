@@ -1,0 +1,2008 @@
+{
+  "project_name": "PEMBANGUNAN RUMAH HOKY",
+  "user_id": "6740cab8-144d-4efe-a283-e61f8be7bf87",
+  "batch": 4,
+  "total_batches": 5,
+  "rows": [
+    {
+      "display_order": 601,
+      "date": "2026-11-03",
+      "time": "14:45",
+      "category": "MATERIAL",
+      "note": "20 btg kayu 1½x2x16 sk",
+      "amount": 740000,
+      "type": "expense",
+      "import_hash": "8d2f2657fa91c3b8c2e9ed4b35b827e0a35aa0c329b6ed92ab845efffb0d5a25"
+    },
+    {
+      "display_order": 602,
+      "date": "2026-11-03",
+      "time": "14:46",
+      "category": "MATERIAL",
+      "note": "15 keping papan 20 cm",
+      "amount": 1035000,
+      "type": "expense",
+      "import_hash": "0ed3b0ab170ce9cd45e150960794de98103e6b0f69d522e492a07ad93ea313db"
+    },
+    {
+      "display_order": 603,
+      "date": "2026-11-03",
+      "time": "14:47",
+      "category": "MATERIAL",
+      "note": "5 kg paku 2\"",
+      "amount": 80000,
+      "type": "expense",
+      "import_hash": "cace56327d1014f8dd509ef9fb1c7b137493ecc2491911a466b3e41c9f317be9"
+    },
+    {
+      "display_order": 604,
+      "date": "2026-11-03",
+      "time": "14:47",
+      "category": "MATERIAL",
+      "note": "5kg paku 2.5\"",
+      "amount": 80000,
+      "type": "expense",
+      "import_hash": "20a58cb90b48b142aab61b652523ecd46242e0087de835643df339b4581b124d"
+    },
+    {
+      "display_order": 605,
+      "date": "2026-11-03",
+      "time": "14:48",
+      "category": "MATERIAL",
+      "note": "5 kotak paku beton",
+      "amount": 45000,
+      "type": "expense",
+      "import_hash": "64f515eb7b3bcb80b6f96b76f4b4ccb21a1246fc2bf925ef995b1f8c8f398edb"
+    },
+    {
+      "display_order": 606,
+      "date": "2026-11-03",
+      "time": "14:48",
+      "category": "MATERIAL",
+      "note": "1 tong Jotun jotaplas primer",
+      "amount": 695000,
+      "type": "expense",
+      "import_hash": "e6c5fb4288e68df30d0ae50e3b02fb0a964192dceb48341829c14a7ad650cba7"
+    },
+    {
+      "display_order": 607,
+      "date": "2026-11-03",
+      "time": "14:49",
+      "category": "MATERIAL",
+      "note": "100 lbr serat fiber",
+      "amount": 400000,
+      "type": "expense",
+      "import_hash": "69c87242f23275988c775f55c63c173932352615404ca43a4eb9ae2f38750a35"
+    },
+    {
+      "display_order": 608,
+      "date": "2026-11-03",
+      "time": "14:49",
+      "category": "MATERIAL",
+      "note": "1 cat aquapriof abu² 4kg",
+      "amount": 325000,
+      "type": "expense",
+      "import_hash": "9e22b8a5b08d4b4e555dd082b3aa066e860aa3c1da0dda09708a12246aa25cde"
+    },
+    {
+      "display_order": 609,
+      "date": "2026-11-03",
+      "time": "14:50",
+      "category": "MATERIAL",
+      "note": "Gunting",
+      "amount": 18000,
+      "type": "expense",
+      "import_hash": "c7fab5097e9c0971df03310c3b90103375da8260d1df6f53b3a51165aa4a2773"
+    },
+    {
+      "display_order": 610,
+      "date": "2026-11-03",
+      "time": "07:50",
+      "category": "MATERIAL",
+      "note": "2 kuas crocodile 2.5\"",
+      "amount": 40000,
+      "type": "expense",
+      "import_hash": "84160168b44db483edbe8b6b518b635e1a297069f669b0390d3a71d7c265e242"
+    },
+    {
+      "display_order": 611,
+      "date": "2026-11-03",
+      "time": "14:51",
+      "category": "MATERIAL",
+      "note": "10 kpg papan 10 cm",
+      "amount": 400000,
+      "type": "expense",
+      "import_hash": "12cc07190dd89052f0399ede3031aabfb8e3202d9ac8a58ce74c9389ea5f039a"
+    },
+    {
+      "display_order": 612,
+      "date": "2026-11-03",
+      "time": "14:51",
+      "category": "LISTRIK/AIR",
+      "note": "Pemasangan meteran listrik token",
+      "amount": 4200000,
+      "type": "expense",
+      "import_hash": "e370695d4617e9ff599e05b207f0a721cf794a5a74dbafe007edef4a84cc76df"
+    },
+    {
+      "display_order": 613,
+      "date": "2026-11-03",
+      "time": "14:53",
+      "category": "MATERIAL",
+      "note": "4 gulung benang",
+      "amount": 28000,
+      "type": "expense",
+      "import_hash": "d7b2ad2a2570cd864fce0f229538cae07a7ea8075763b65e582a773f5cad53ec"
+    },
+    {
+      "display_order": 614,
+      "date": "2026-11-04",
+      "time": "08:41",
+      "category": "LISTRIK/AIR",
+      "note": "Token listrik",
+      "amount": 503000,
+      "type": "expense",
+      "import_hash": "1a43878dd1084023cca47cbf20789910c7ae2ed0e22d6e0f59a9e1b49d365ecb"
+    },
+    {
+      "display_order": 615,
+      "date": "2026-11-04",
+      "time": "14:20",
+      "category": "TRANSPORTASI",
+      "note": "Minyak Fortuner",
+      "amount": 100000,
+      "type": "expense",
+      "import_hash": "f41a20f2a778ae2a70111d7b9b5ffdd7ae7747bc5963bd32495c6b1d1b395ee0"
+    },
+    {
+      "display_order": 616,
+      "date": "2026-11-04",
+      "time": "19:02",
+      "category": "MATERIAL",
+      "note": "2 m kabel 2x6 Eterna",
+      "amount": 94000,
+      "type": "expense",
+      "import_hash": "3ae695e5976e133b01a4e0500a2ec6d577086a0930bf41da683748e32d73d3b8"
+    },
+    {
+      "display_order": 617,
+      "date": "2026-11-04",
+      "time": "19:02",
+      "category": "MATERIAL",
+      "note": "Isolasi stelgrib",
+      "amount": 12000,
+      "type": "expense",
+      "import_hash": "3eed8d914da2b0ed2348f48271c823d0241366574f818099b409454d7274ccb2"
+    },
+    {
+      "display_order": 618,
+      "date": "2026-11-04",
+      "time": "19:05",
+      "category": "MATERIAL",
+      "note": "1 bks paku klem 12mm",
+      "amount": 30000,
+      "type": "expense",
+      "import_hash": "834f5e3cd477914ab3542c4a820ef73f2460d0c1804060f4ecbf7c49c0c8642a"
+    },
+    {
+      "display_order": 619,
+      "date": "2026-11-04",
+      "time": "19:06",
+      "category": "LISTRIK/AIR",
+      "note": "Token rumah baru",
+      "amount": 503000,
+      "type": "expense",
+      "import_hash": "ce028a89ab5fc27e065b9a7ea033dfd7186bad8ed9788ac5b57805fcc051c21d"
+    },
+    {
+      "display_order": 620,
+      "date": "2026-11-06",
+      "time": "08:50",
+      "category": "MATERIAL",
+      "note": "50 sak semen Padang",
+      "amount": 3250000,
+      "type": "expense",
+      "import_hash": "1cc0f32f5b0ea2301121c7d2b7edf8ca4b23b47b15a681f6a65dcf46172683d0"
+    },
+    {
+      "display_order": 621,
+      "date": "2026-11-06",
+      "time": "00:51",
+      "category": "LAINNYA",
+      "note": "Keperluan rumah tenis",
+      "amount": 250000,
+      "type": "expense",
+      "import_hash": "39dcdf1849a08e1e65c156daccce3aa19c2010bccf01910219af57b1b130caf2"
+    },
+    {
+      "display_order": 622,
+      "date": "2026-11-07",
+      "time": "10:39",
+      "category": "MATERIAL",
+      "note": "Kawat 5kg",
+      "amount": 75000,
+      "type": "expense",
+      "import_hash": "56c33dc3f554e5154a944244281c36209699a241065b4eb47a37d9378fff52b8"
+    },
+    {
+      "display_order": 623,
+      "date": "2026-11-07",
+      "time": "10:39",
+      "category": "MATERIAL",
+      "note": "Tespen",
+      "amount": 45000,
+      "type": "expense",
+      "import_hash": "055b4ab3bf4caeff3983649b88bd8f6fbfe0672ed594b01a5db94ded5127ce74"
+    },
+    {
+      "display_order": 624,
+      "date": "2026-11-07",
+      "time": "10:40",
+      "category": "MATERIAL",
+      "note": "Stop kontak 4 lubang",
+      "amount": 25000,
+      "type": "expense",
+      "import_hash": "d88571fec46f68269af84345b6509923895a46b718eade3aef75e6c9d624a462"
+    },
+    {
+      "display_order": 625,
+      "date": "2026-11-07",
+      "time": "10:41",
+      "category": "MATERIAL",
+      "note": "1 ktk mata grinda",
+      "amount": 60000,
+      "type": "expense",
+      "import_hash": "381c59f69b268897ab6e23303401ab279f554053b4aebff85fbe443ef95fc748"
+    },
+    {
+      "display_order": 626,
+      "date": "2026-11-07",
+      "time": "11:54",
+      "category": "KAS OPERASIONAL",
+      "note": "Kas Operasional",
+      "amount": 17250000,
+      "type": "income",
+      "import_hash": "5d8e2a37fda10d110ed997dbdb1803c4227b564f1c9cc66846bfa5c41022e2d9"
+    },
+    {
+      "display_order": 627,
+      "date": "2026-11-07",
+      "time": "15:04",
+      "category": "LAINNYA",
+      "note": "3 dus prima best",
+      "amount": 3510000,
+      "type": "expense",
+      "import_hash": "7f307fcfde4205a194c7a8516dcb8719cd9cee15fcbb454e013e5741fda255da"
+    },
+    {
+      "display_order": 628,
+      "date": "2026-11-07",
+      "time": "15:05",
+      "category": "LAINNYA",
+      "note": "Ongkos pengiriman barang",
+      "amount": 210000,
+      "type": "expense",
+      "import_hash": "a3913c54ee7d51d819c43853f9ebb01c5c3f25f352a2ef5f2460fa692919672f"
+    },
+    {
+      "display_order": 629,
+      "date": "2026-11-07",
+      "time": "15:50",
+      "category": "UPAH TUKANG",
+      "note": "Upah mingguan",
+      "amount": 2000000,
+      "type": "expense",
+      "import_hash": "b44dd978c474e65eeb03a12c4769c88861316a085ff2427b7f57221e1200e571"
+    },
+    {
+      "display_order": 630,
+      "date": "2026-11-07",
+      "time": "15:53",
+      "category": "UPAH TUKANG",
+      "note": "Upah mingguan",
+      "amount": 600000,
+      "type": "expense",
+      "import_hash": "6591f26d7032236612102a4e543db57528fc537d0ff2af332f9b40740c3c00e8"
+    },
+    {
+      "display_order": 631,
+      "date": "2026-11-07",
+      "time": "19:51",
+      "category": "UPAH TUKANG",
+      "note": "Upah kepala tukang",
+      "amount": 1200000,
+      "type": "expense",
+      "import_hash": "342a46599398d717ea4e5a4b4b89fe8df9193d8405314f35a9ddc3b842ea7d29"
+    },
+    {
+      "display_order": 632,
+      "date": "2026-11-07",
+      "time": "19:52",
+      "category": "UPAH TUKANG",
+      "note": "Upah tukang",
+      "amount": 900000,
+      "type": "expense",
+      "import_hash": "b2db194615bb7d97803cb8568b6e76ae966b9205abf76639c3399eba6677f621"
+    },
+    {
+      "display_order": 633,
+      "date": "2026-11-07",
+      "time": "19:52",
+      "category": "UPAH TUKANG",
+      "note": "Upah tukang",
+      "amount": 750000,
+      "type": "expense",
+      "import_hash": "0811dabd78c26ac7765e0f41ec2af6c42fa360aa5ae6d90214da80367359674a"
+    },
+    {
+      "display_order": 634,
+      "date": "2026-11-07",
+      "time": "19:52",
+      "category": "UPAH TUKANG",
+      "note": "Upah tukang",
+      "amount": 750000,
+      "type": "expense",
+      "import_hash": "81cffec3a7423f4296baeb3e45827893453ff1d4a75ab38fcb981e3b9da45dba"
+    },
+    {
+      "display_order": 635,
+      "date": "2026-11-07",
+      "time": "19:53",
+      "category": "UPAH TUKANG",
+      "note": "Upah tukang",
+      "amount": 750000,
+      "type": "expense",
+      "import_hash": "04ca84c2e3cff831e0cabdf5c8469b110868c0cf4ab1a7489c617528ba514053"
+    },
+    {
+      "display_order": 636,
+      "date": "2026-11-07",
+      "time": "19:53",
+      "category": "UPAH TUKANG",
+      "note": "Upah tukang",
+      "amount": 750000,
+      "type": "expense",
+      "import_hash": "f54e3578903b47241d39924ebdbc8ca6685b8be9eb7ccca83cc4e441c6257a05"
+    },
+    {
+      "display_order": 637,
+      "date": "2026-11-07",
+      "time": "19:54",
+      "category": "UPAH TUKANG",
+      "note": "Upah tukang",
+      "amount": 900000,
+      "type": "expense",
+      "import_hash": "883e49256d75439c0586d466fb2b201bc6f722325c3e90263592dcc262ef6b99"
+    },
+    {
+      "display_order": 638,
+      "date": "2026-11-07",
+      "time": "19:54",
+      "category": "UPAH TUKANG",
+      "note": "Upah tukang",
+      "amount": 750000,
+      "type": "expense",
+      "import_hash": "acb2b49e778c19dea6f03a6a872d287b158b138caa52790624e1d8124872afb9"
+    },
+    {
+      "display_order": 639,
+      "date": "2026-11-07",
+      "time": "19:54",
+      "category": "UPAH TUKANG",
+      "note": "Upah tukang",
+      "amount": 750000,
+      "type": "expense",
+      "import_hash": "333c5660741311b68ad911b9175102cff692312a65313bbb11680142052bd56b"
+    },
+    {
+      "display_order": 640,
+      "date": "2026-11-07",
+      "time": "19:55",
+      "category": "UPAH TUKANG",
+      "note": "Upah kernet",
+      "amount": 500000,
+      "type": "expense",
+      "import_hash": "bd8ad5143048af2b7418aeda79c3ada755d4d2cea4f445f456209a2cdff595de"
+    },
+    {
+      "display_order": 641,
+      "date": "2026-11-07",
+      "time": "19:55",
+      "category": "UPAH TUKANG",
+      "note": "Upah kernet",
+      "amount": 500000,
+      "type": "expense",
+      "import_hash": "4dce77c93482b674fdc81d2d1d560282c343886736066a9e792c5c3062cf14f4"
+    },
+    {
+      "display_order": 642,
+      "date": "2026-11-07",
+      "time": "19:56",
+      "category": "UPAH TUKANG",
+      "note": "Upah kernet",
+      "amount": 500000,
+      "type": "expense",
+      "import_hash": "8cf34a88646d56897f42d0a987605978773744ba330de3a9cfe0d888dbe37925"
+    },
+    {
+      "display_order": 643,
+      "date": "2026-11-07",
+      "time": "19:56",
+      "category": "UPAH TUKANG",
+      "note": "Upah kernet",
+      "amount": 500000,
+      "type": "expense",
+      "import_hash": "8fb9791e758bf39c73ba793001414cdbc560a2d48e99344383deea103ecd3f99"
+    },
+    {
+      "display_order": 644,
+      "date": "2026-11-07",
+      "time": "19:57",
+      "category": "UPAH TUKANG",
+      "note": "Upah kernet",
+      "amount": 500000,
+      "type": "expense",
+      "import_hash": "4c85a60b13d7192f486b1a6d2979c85bf30653675af3d124f75a2c1ac5cbb687"
+    },
+    {
+      "display_order": 645,
+      "date": "2026-11-07",
+      "time": "19:57",
+      "category": "UPAH TUKANG",
+      "note": "Upah kernet",
+      "amount": 500000,
+      "type": "expense",
+      "import_hash": "f23577302138039ee792fa8b2e6d578fffdc4a941880e4cce837a35aa9cb8726"
+    },
+    {
+      "display_order": 646,
+      "date": "2026-11-07",
+      "time": "19:58",
+      "category": "UPAH TUKANG",
+      "note": "Upah kernet las",
+      "amount": 500000,
+      "type": "expense",
+      "import_hash": "9d59d1e190fbc493402d059493b4e2aebe770ab2390d59fde83bf842c638bbcd"
+    },
+    {
+      "display_order": 647,
+      "date": "2026-11-07",
+      "time": "19:58",
+      "category": "UPAH TUKANG",
+      "note": "Upah kernet",
+      "amount": 500000,
+      "type": "expense",
+      "import_hash": "6e876ac88a8d5c81f5865aa6ec891e83a8d6e3a62efa4b8d1ff71215f8a36243"
+    },
+    {
+      "display_order": 648,
+      "date": "2026-11-08",
+      "time": "08:27",
+      "category": "LAINNYA",
+      "note": "Keperluan bapak",
+      "amount": 100000,
+      "type": "expense",
+      "import_hash": "067e0ab282bb8f0db48fe32678f0a8ebe6faf507946a51a2b65013e8f789a29f"
+    },
+    {
+      "display_order": 649,
+      "date": "2026-11-09",
+      "time": "22:56",
+      "category": "MATERIAL",
+      "note": "5kg kawat las",
+      "amount": 200000,
+      "type": "expense",
+      "import_hash": "70b80f92ff208c1b4e61ff17de5aa1816decd0e35fc98192b64bbe5578a44945"
+    },
+    {
+      "display_order": 650,
+      "date": "2026-11-09",
+      "time": "22:57",
+      "category": "MATERIAL",
+      "note": "1 lusin sarung tangan",
+      "amount": 55000,
+      "type": "expense",
+      "import_hash": "ab78532c22e172071dfdc52f8a978ddaf24e7e154712d21c7bacb6d4fdcb951a"
+    },
+    {
+      "display_order": 651,
+      "date": "2026-11-09",
+      "time": "22:58",
+      "category": "MATERIAL",
+      "note": "Engsel",
+      "amount": 45000,
+      "type": "expense",
+      "import_hash": "3aeb5148061376f7c7f2478028b632a7fa96870378434712d9b43667b68aee00"
+    },
+    {
+      "display_order": 652,
+      "date": "2026-11-09",
+      "time": "22:58",
+      "category": "MATERIAL",
+      "note": "Grendel",
+      "amount": 35000,
+      "type": "expense",
+      "import_hash": "1639d3b0edbb347c4fdeb05397403209621b25ac51b3c2f5f4fb7153d7a138d0"
+    },
+    {
+      "display_order": 653,
+      "date": "2026-11-10",
+      "time": "16:14",
+      "category": "KAS OPERASIONAL",
+      "note": "Kas Operasional",
+      "amount": 25000000,
+      "type": "income",
+      "import_hash": "f3c41b3eb5ed315687583e55d52548fdded7f2b56ba4368315ff5c00e9bfb418"
+    },
+    {
+      "display_order": 654,
+      "date": "2026-11-10",
+      "time": "23:14",
+      "category": "LAINNYA",
+      "note": "Semangka",
+      "amount": 42000,
+      "type": "expense",
+      "import_hash": "dc5b3f3780ebc4a214533f1d57db7bd43578d5c844d41e389cdebc695afbd203"
+    },
+    {
+      "display_order": 655,
+      "date": "2026-11-10",
+      "time": "23:27",
+      "category": "MATERIAL",
+      "note": "50 sak semen Padang",
+      "amount": 3250000,
+      "type": "expense",
+      "import_hash": "3af39bbdb17b6a1a6c8642b3aa2952dc618eb966d7ec05963296a08388b00f1c"
+    },
+    {
+      "display_order": 656,
+      "date": "2026-11-10",
+      "time": "23:27",
+      "category": "MATERIAL",
+      "note": "45 btg besi beton 6x9",
+      "amount": 1170000,
+      "type": "expense",
+      "import_hash": "580d9fd95c7315ea3e23d47a37f27a1fd812a2d9418689529cdd47bff55d4c7b"
+    },
+    {
+      "display_order": 657,
+      "date": "2026-11-10",
+      "time": "23:28",
+      "category": "MATERIAL",
+      "note": "35 btg besi beton 10x10",
+      "amount": 2380000,
+      "type": "expense",
+      "import_hash": "fa19b5cd631b0dedde0cb5134d75b0885492ecdbbff738e1abab4c63e3a96ec6"
+    },
+    {
+      "display_order": 658,
+      "date": "2026-11-10",
+      "time": "23:29",
+      "category": "MATERIAL",
+      "note": "4 pcs kuas crocodile 2.5",
+      "amount": 84000,
+      "type": "expense",
+      "import_hash": "953a66f650eac2edfe52d5a2a6cb2302755f55771feb84f3aaa1abc40195fd45"
+    },
+    {
+      "display_order": 659,
+      "date": "2026-11-10",
+      "time": "23:29",
+      "category": "MATERIAL",
+      "note": "2 pcs kuas crocodile 2\"",
+      "amount": 40000,
+      "type": "expense",
+      "import_hash": "3a4e3de4baa45dfc39950ecbb9dcb34ba656c4f48464f69100a840c56ec1a5c1"
+    },
+    {
+      "display_order": 660,
+      "date": "2026-11-10",
+      "time": "23:30",
+      "category": "MATERIAL",
+      "note": "20 kpg papan sk",
+      "amount": 1380000,
+      "type": "expense",
+      "import_hash": "d1e57e9517f43c54ff4ae62cb387a93fc3ffd0178b4df849d2c779d038d016d2"
+    },
+    {
+      "display_order": 661,
+      "date": "2026-11-10",
+      "time": "23:31",
+      "category": "MATERIAL",
+      "note": "20 lbr triplek 12mm",
+      "amount": 3100000,
+      "type": "expense",
+      "import_hash": "a586abb5b5dc3f309926af4341dac7dfe6d76bcf002456bf46c772208fad19b6"
+    },
+    {
+      "display_order": 662,
+      "date": "2026-11-10",
+      "time": "23:31",
+      "category": "MATERIAL",
+      "note": "2 kg paku 1.5",
+      "amount": 36000,
+      "type": "expense",
+      "import_hash": "ca3c8d69f0cada7ce42a2bd7441afa86c4c82fad73c734079036e825e92e581b"
+    },
+    {
+      "display_order": 663,
+      "date": "2026-11-10",
+      "time": "23:32",
+      "category": "MATERIAL",
+      "note": "4 ktk paku beton 1\"",
+      "amount": 60000,
+      "type": "expense",
+      "import_hash": "074035b769426f4efaddd9c6f678c63054db476d65478133302ae3443e830ef4"
+    },
+    {
+      "display_order": 664,
+      "date": "2026-11-10",
+      "time": "23:32",
+      "category": "MATERIAL",
+      "note": "5 ktk sekrup gysum",
+      "amount": 200000,
+      "type": "expense",
+      "import_hash": "3ee7c0124890752f4274164154d710375ac97a413664e2c25b62842f2c87fff9"
+    },
+    {
+      "display_order": 665,
+      "date": "2026-11-10",
+      "time": "23:32",
+      "category": "MATERIAL",
+      "note": "35 btg besi beton 12x10",
+      "amount": 3552000,
+      "type": "expense",
+      "import_hash": "048c568fd4606b0a57427a5e3d44001ce74ab7244952cfe61219dbad064bbdf2"
+    },
+    {
+      "display_order": 666,
+      "date": "2026-11-10",
+      "time": "23:33",
+      "category": "MATERIAL",
+      "note": "140 btg puring jumbo",
+      "amount": 2240000,
+      "type": "expense",
+      "import_hash": "31ba69304a322709ebca059f362f90a5e976585d604984e90c150518a7be7bdd"
+    },
+    {
+      "display_order": 667,
+      "date": "2026-11-10",
+      "time": "23:34",
+      "category": "MATERIAL",
+      "note": "4 klg aquaproof abu 4 kg",
+      "amount": 1300000,
+      "type": "expense",
+      "import_hash": "4065b04b935c25825dc7f2523a1e0fe0fb589f896d429baa3291ccf173df6ac1"
+    },
+    {
+      "display_order": 668,
+      "date": "2026-11-11",
+      "time": "18:18",
+      "category": "LAINNYA",
+      "note": "Minyak Wuling",
+      "amount": 350000,
+      "type": "expense",
+      "import_hash": "971ead149ce31c411e321e38e91e8f63ad302a79086bcc4825ed9b18ac2bc6d9"
+    },
+    {
+      "display_order": 669,
+      "date": "2026-11-11",
+      "time": "18:18",
+      "category": "MATERIAL",
+      "note": "30 imbodus sneider",
+      "amount": 135000,
+      "type": "expense",
+      "import_hash": "fd83ce47a50b68fd6a82fa3930ff55590aa40f12953406afa1a80dd6c8ea7fcb"
+    },
+    {
+      "display_order": 670,
+      "date": "2026-11-11",
+      "time": "18:19",
+      "category": "MATERIAL",
+      "note": "5 roll nya 2.5 supreme @100",
+      "amount": 3640000,
+      "type": "expense",
+      "import_hash": "1dfc3597e598162ac174f3ef814d28d41a76b1051f7e2449d869b923c518406c"
+    },
+    {
+      "display_order": 671,
+      "date": "2026-11-11",
+      "time": "18:20",
+      "category": "MATERIAL",
+      "note": "5 roll nya 1.5 supreme @ 100 m",
+      "amount": 2215000,
+      "type": "expense",
+      "import_hash": "5674e777b7a1da5f5d6832d4d217c319e8b77ab870048aa548e9c864fa2fb930"
+    },
+    {
+      "display_order": 672,
+      "date": "2026-11-11",
+      "time": "11:21",
+      "category": "MATERIAL",
+      "note": "30 btg pipa 3/8",
+      "amount": 255000,
+      "type": "expense",
+      "import_hash": "9bdfcebf4a2c9fc985a17e6c5686f103a460057fdbf28f3d315cbaf42cd77fb3"
+    },
+    {
+      "display_order": 673,
+      "date": "2026-11-11",
+      "time": "18:22",
+      "category": "MATERIAL",
+      "note": "50 bh t dus 5/8",
+      "amount": 75000,
+      "type": "expense",
+      "import_hash": "67dcce63689f84f4478d738477cc461800b6c9c3e9c9005f8788a953652003af"
+    },
+    {
+      "display_order": 674,
+      "date": "2026-11-11",
+      "time": "18:23",
+      "category": "MATERIAL",
+      "note": "5 m selang flexible",
+      "amount": 25000,
+      "type": "expense",
+      "import_hash": "6d13be49376bc3724727bbd051b8fa41c1fd703d8f33e67282f753a9d091fc4d"
+    },
+    {
+      "display_order": 675,
+      "date": "2026-11-11",
+      "time": "18:25",
+      "category": "MATERIAL",
+      "note": "2 bks ikk no 17",
+      "amount": 92000,
+      "type": "expense",
+      "import_hash": "208dc2e5f075a5268f1f86689b063a3f6bc9a7165cb9ef4d4cd6566f361cbcf1"
+    },
+    {
+      "display_order": 676,
+      "date": "2026-11-11",
+      "time": "18:26",
+      "category": "MATERIAL",
+      "note": "5 bh stelgrib",
+      "amount": 50000,
+      "type": "expense",
+      "import_hash": "f78c4594fdbce325faeca3ad7706aed9f180eeaee696ccfda947eaa2be5bc86e"
+    },
+    {
+      "display_order": 677,
+      "date": "2026-11-11",
+      "time": "18:26",
+      "category": "MATERIAL",
+      "note": "Box mcb 12 grub",
+      "amount": 142000,
+      "type": "expense",
+      "import_hash": "bd302bbd21b97cd13fca7eebdcd6684257c4022acc71d0504e8bbabf72a044c7"
+    },
+    {
+      "display_order": 678,
+      "date": "2026-11-11",
+      "time": "18:26",
+      "category": "MATERIAL",
+      "note": "10 bh saklar 2",
+      "amount": 350000,
+      "type": "expense",
+      "import_hash": "4f0895e8eed75343ec8e1815d5d90ddb7740586fa90f2076ad65f1c69328586a"
+    },
+    {
+      "display_order": 679,
+      "date": "2026-11-11",
+      "time": "18:27",
+      "category": "MATERIAL",
+      "note": "20 bh saklar 1",
+      "amount": 360000,
+      "type": "expense",
+      "import_hash": "07b11dac9dfd4436b1ddd3cfdb5a82d82587a733bc084af23a44bf0ef67bcab0"
+    },
+    {
+      "display_order": 680,
+      "date": "2026-11-11",
+      "time": "18:27",
+      "category": "MATERIAL",
+      "note": "20 bh stop kontak",
+      "amount": 660000,
+      "type": "expense",
+      "import_hash": "452662e373c44c275497a9a38b26bbe2a726bdd72715debff83b2c9b7a9bb517"
+    },
+    {
+      "display_order": 681,
+      "date": "2026-11-11",
+      "time": "18:28",
+      "category": "MATERIAL",
+      "note": "8 pcs mcb 10 a sneider",
+      "amount": 616000,
+      "type": "expense",
+      "import_hash": "c0eb82ec5ea7e978fede7784ef3abff9dd68ba33948cdbe5230a00bedea8f804"
+    },
+    {
+      "display_order": 682,
+      "date": "2026-11-12",
+      "time": "15:44",
+      "category": "MATERIAL",
+      "note": "Oli mesin",
+      "amount": 60000,
+      "type": "expense",
+      "import_hash": "e435f7b15de3a49889488cff2af4bd72951c58396ce8caca81ab78cadb0caae4"
+    },
+    {
+      "display_order": 683,
+      "date": "2026-11-14",
+      "time": "12:40",
+      "category": "KAS OPERASIONAL",
+      "note": "Kas Operasional",
+      "amount": 20250000,
+      "type": "income",
+      "import_hash": "7c581af46c35a396f384d24e98c238b72b23a702d52bc99b3b8f8e3b2e478d2f"
+    },
+    {
+      "display_order": 684,
+      "date": "2026-11-14",
+      "time": "12:41",
+      "category": "OPERASIONAL",
+      "note": "Dvr 8 Inc",
+      "amount": 975000,
+      "type": "expense",
+      "import_hash": "1beeca8f39be39cb45545b8ce18a22b784a63e59d9ea6dea6e5a28035dd5966f"
+    },
+    {
+      "display_order": 685,
+      "date": "2026-11-14",
+      "time": "12:42",
+      "category": "OPERASIONAL",
+      "note": "Splitter 4 way",
+      "amount": 180000,
+      "type": "expense",
+      "import_hash": "f861431a47441eb04a9d2060fb73722944348d651e8c28ac94847f34b9ebf89e"
+    },
+    {
+      "display_order": 686,
+      "date": "2026-11-14",
+      "time": "12:44",
+      "category": "OPERASIONAL",
+      "note": "Adaptor 5 a",
+      "amount": 125000,
+      "type": "expense",
+      "import_hash": "65b95bdc087e0b8995e02dd161054e73b09e2ab9c5f65e60eb036c2cd8930d38"
+    },
+    {
+      "display_order": 687,
+      "date": "2026-11-14",
+      "time": "12:45",
+      "category": "OPERASIONAL",
+      "note": "Jasa perbaikan cctv",
+      "amount": 200000,
+      "type": "expense",
+      "import_hash": "6e8f13da7cb06882ea85a3649a270e236681260e3938431eace6b8e8167b5942"
+    },
+    {
+      "display_order": 688,
+      "date": "2026-11-14",
+      "time": "12:45",
+      "category": "TRANSPORTASI",
+      "note": "Minyak fortuner hitam",
+      "amount": 380000,
+      "type": "expense",
+      "import_hash": "7bceff9d54e9841ccdb88e8c4005b6a432e600de6b28962083743847a9ca6863"
+    },
+    {
+      "display_order": 689,
+      "date": "2026-11-14",
+      "time": "12:46",
+      "category": "OPERASIONAL",
+      "note": "Antena tv",
+      "amount": 180000,
+      "type": "expense",
+      "import_hash": "6b920c3901b463ea6b768db5309d64aae86397a3d729e57b50a13544d2ce5cd8"
+    },
+    {
+      "display_order": 690,
+      "date": "2026-11-14",
+      "time": "12:46",
+      "category": "MATERIAL",
+      "note": "Meteran",
+      "amount": 25000,
+      "type": "expense",
+      "import_hash": "c03d9a05a1629b6ef8c21e55cd0fee234828e3f0e0a030b8f2bd59bae5bf4f48"
+    },
+    {
+      "display_order": 691,
+      "date": "2026-11-14",
+      "time": "12:47",
+      "category": "MATERIAL",
+      "note": "Mata bor 8mm",
+      "amount": 15000,
+      "type": "expense",
+      "import_hash": "8ae296ac4c11ab5a46bd364487bb4aade8b850c5fb91204cf5c66221fb726979"
+    },
+    {
+      "display_order": 692,
+      "date": "2026-11-14",
+      "time": "12:47",
+      "category": "MATERIAL",
+      "note": "Baut 6x40",
+      "amount": 4000,
+      "type": "expense",
+      "import_hash": "ffc696162655f9318688bc1585fc5e8d71086229d5b8f5b74e8700152a238867"
+    },
+    {
+      "display_order": 693,
+      "date": "2026-11-14",
+      "time": "12:48",
+      "category": "MATERIAL",
+      "note": "Baut 8x40",
+      "amount": 12000,
+      "type": "expense",
+      "import_hash": "98d771de59e32368b2815255ebe2bdbc839d5f5a8a7f0f2f60e7d9e221fb27f2"
+    },
+    {
+      "display_order": 694,
+      "date": "2026-11-14",
+      "time": "12:48",
+      "category": "MATERIAL",
+      "note": "Konektor las",
+      "amount": 15000,
+      "type": "expense",
+      "import_hash": "7ed2cda0f348ebc8c9e7adbd6b080907289d47733336e1927512b9a09e3e32f8"
+    },
+    {
+      "display_order": 695,
+      "date": "2026-11-14",
+      "time": "12:48",
+      "category": "MATERIAL",
+      "note": "Kol grinda",
+      "amount": 20000,
+      "type": "expense",
+      "import_hash": "84744600305c1a5e8bd8d4d8f6e4d8328c606c7c08bc904d6c8f8cdfa7fa80a5"
+    },
+    {
+      "display_order": 696,
+      "date": "2026-11-14",
+      "time": "12:49",
+      "category": "MATERIAL",
+      "note": "Obeng",
+      "amount": 10000,
+      "type": "expense",
+      "import_hash": "69233713480408967c0af9c71da12e0b4519c99176a42ed3455ce1072c86cf82"
+    },
+    {
+      "display_order": 697,
+      "date": "2026-11-14",
+      "time": "12:49",
+      "category": "MATERIAL",
+      "note": "Engsel",
+      "amount": 14000,
+      "type": "expense",
+      "import_hash": "9182cfcfbf9f56245382dfdb08fc784a98e32464b1b258a52ff22bb747e56193"
+    },
+    {
+      "display_order": 698,
+      "date": "2026-11-14",
+      "time": "15:51",
+      "category": "UPAH TUKANG",
+      "note": "Upah mingguan pak ewin",
+      "amount": 2000000,
+      "type": "expense",
+      "import_hash": "d807459eb8bde1f94137aeffb939cfae778bfd3dbe13f05fdffbda55a7598d49"
+    },
+    {
+      "display_order": 699,
+      "date": "2026-11-14",
+      "time": "15:53",
+      "category": "UPAH TUKANG",
+      "note": "Upah mingguan misi",
+      "amount": 600000,
+      "type": "expense",
+      "import_hash": "d21e24afa2c12d786f7055de4e66c6576cd7b345fdfe5d5442c74177630649fe"
+    },
+    {
+      "display_order": 700,
+      "date": "2026-11-14",
+      "time": "16:35",
+      "category": "UPAH TUKANG",
+      "note": "Upah kepala tukang",
+      "amount": 1200000,
+      "type": "expense",
+      "import_hash": "5d6124bd25c94bb3bbe33bc82b8173bc3909d9ff696c8c751650e3a8096635b3"
+    },
+    {
+      "display_order": 701,
+      "date": "2026-11-14",
+      "time": "16:36",
+      "category": "UPAH TUKANG",
+      "note": "Upah tukang",
+      "amount": 750000,
+      "type": "expense",
+      "import_hash": "a5d991df493926b8be5f9aa9c38fa68a9ff5837d2106657c1e68178008cb3649"
+    },
+    {
+      "display_order": 702,
+      "date": "2026-11-14",
+      "time": "16:36",
+      "category": "UPAH TUKANG",
+      "note": "Upah tukang",
+      "amount": 900000,
+      "type": "expense",
+      "import_hash": "12cfba9f900be6202034ccebedddc9f4e3290b26db3b10af6f6f378fba823bd1"
+    },
+    {
+      "display_order": 703,
+      "date": "2026-11-14",
+      "time": "16:36",
+      "category": "UPAH TUKANG",
+      "note": "Upah tukang",
+      "amount": 900000,
+      "type": "expense",
+      "import_hash": "0e2fd3d018ec632d0a5d6fa21cdff7062c9a17af66a5087950687c17779b29bc"
+    },
+    {
+      "display_order": 704,
+      "date": "2026-11-14",
+      "time": "16:37",
+      "category": "UPAH TUKANG",
+      "note": "Upah tukang",
+      "amount": 750000,
+      "type": "expense",
+      "import_hash": "06e0e9cd579bd2ee4894d96dbfd380c1d2c809921102a8fa82178e2680d2a9ff"
+    },
+    {
+      "display_order": 705,
+      "date": "2026-11-14",
+      "time": "16:37",
+      "category": "UPAH TUKANG",
+      "note": "Upah tukang",
+      "amount": 900000,
+      "type": "expense",
+      "import_hash": "d9cc52f827cdf343d27542abe35b690fb784d6eca57f896f365629edabb7b313"
+    },
+    {
+      "display_order": 706,
+      "date": "2026-11-14",
+      "time": "16:38",
+      "category": "UPAH TUKANG",
+      "note": "Upah tukang",
+      "amount": 900000,
+      "type": "expense",
+      "import_hash": "b108b3105c8f79b3df283136f2dc818354bead7086b9dbea3496683ecf48bec4"
+    },
+    {
+      "display_order": 707,
+      "date": "2026-11-14",
+      "time": "16:38",
+      "category": "UPAH TUKANG",
+      "note": "Upah tukang",
+      "amount": 750000,
+      "type": "expense",
+      "import_hash": "2eb20f24e510d7a4b4fc35ada9d896b0bae8e4ca7564be68f422af11f0107790"
+    },
+    {
+      "display_order": 708,
+      "date": "2026-11-14",
+      "time": "16:38",
+      "category": "UPAH TUKANG",
+      "note": "Upah tukang",
+      "amount": 900000,
+      "type": "expense",
+      "import_hash": "a3da4396a964af92a0512d425e8777b5387c74be6f606aed9b576615760a5158"
+    },
+    {
+      "display_order": 709,
+      "date": "2026-11-14",
+      "time": "16:39",
+      "category": "UPAH TUKANG",
+      "note": "Upah kernet",
+      "amount": 600000,
+      "type": "expense",
+      "import_hash": "b37ad14f768788ab922e8d638dce47322126095dce31b3bb0ef70bdb80b9408f"
+    },
+    {
+      "display_order": 710,
+      "date": "2026-11-14",
+      "time": "16:39",
+      "category": "UPAH TUKANG",
+      "note": "Upah kernet",
+      "amount": 600000,
+      "type": "expense",
+      "import_hash": "4e3b1d57561c1a44bf5e6ac33547238bd45902eb7ceba2c2070ffb89ccccfab0"
+    },
+    {
+      "display_order": 711,
+      "date": "2026-11-14",
+      "time": "16:40",
+      "category": "UPAH TUKANG",
+      "note": "Upah kernet",
+      "amount": 500000,
+      "type": "expense",
+      "import_hash": "4f5d4da715d1113dd2fec61cd357baa3b3c444cded4189cf7a42926d464201fd"
+    },
+    {
+      "display_order": 712,
+      "date": "2026-11-14",
+      "time": "16:40",
+      "category": "UPAH TUKANG",
+      "note": "Upah kernet",
+      "amount": 500000,
+      "type": "expense",
+      "import_hash": "e20b28a7fb1dd1c628b04237bd57395a4cebbf09608145513e59c30ec0414ac4"
+    },
+    {
+      "display_order": 713,
+      "date": "2026-11-14",
+      "time": "16:40",
+      "category": "UPAH TUKANG",
+      "note": "Upah kernet",
+      "amount": 500000,
+      "type": "expense",
+      "import_hash": "c466412670ed286fc36ab5a8ed1097bbca5f71805e781f42e65b993634b68ca2"
+    },
+    {
+      "display_order": 714,
+      "date": "2026-11-14",
+      "time": "16:41",
+      "category": "UPAH TUKANG",
+      "note": "Upah kernet",
+      "amount": 500000,
+      "type": "expense",
+      "import_hash": "de4a0d78b0bb77d16068870624f1d356818ec6c99af9c369db68867428aba93f"
+    },
+    {
+      "display_order": 715,
+      "date": "2026-11-14",
+      "time": "16:41",
+      "category": "UPAH TUKANG",
+      "note": "Upah kernet las",
+      "amount": 600000,
+      "type": "expense",
+      "import_hash": "3cc41c1964eae84f854e61328297ba59d0ee4afda0c7462958716b7256c20914"
+    },
+    {
+      "display_order": 716,
+      "date": "2026-11-14",
+      "time": "16:41",
+      "category": "UPAH TUKANG",
+      "note": "Upah kernet las",
+      "amount": 500000,
+      "type": "expense",
+      "import_hash": "2bb78220fb49545db664ac2e47bdabbcfa184ace01b9cdb3312c993afc5c2a44"
+    },
+    {
+      "display_order": 717,
+      "date": "2026-11-15",
+      "time": "21:16",
+      "category": "TRANSPORTASI",
+      "note": "Minyak xpander",
+      "amount": 200000,
+      "type": "expense",
+      "import_hash": "613b4e692e2e13f99cf1d2b497f8b998c8aa8dd69d80501779b58edfab45c2e1"
+    },
+    {
+      "display_order": 718,
+      "date": "2026-11-15",
+      "time": "21:17",
+      "category": "LAINNYA",
+      "note": "Keperluan bapak",
+      "amount": 100000,
+      "type": "expense",
+      "import_hash": "8501dd543c6b3b532bdd9a566c6fa3444e062e85e0cc40c32f6871d8ea57325d"
+    },
+    {
+      "display_order": 719,
+      "date": "2026-11-16",
+      "time": "19:13",
+      "category": "MATERIAL",
+      "note": "1 dt pasir",
+      "amount": 1300000,
+      "type": "expense",
+      "import_hash": "ae75a47858241d34098e8307858738a521503e54f660cabc0dee28cf94083c6e"
+    },
+    {
+      "display_order": 720,
+      "date": "2026-11-17",
+      "time": "10:48",
+      "category": "LAINNYA",
+      "note": "Minyak pajero",
+      "amount": 200000,
+      "type": "expense",
+      "import_hash": "e6191103ed1e5097bd057d72374e7359bb2f042a923d5e2463e74fb8dfa24cac"
+    },
+    {
+      "display_order": 721,
+      "date": "2026-11-17",
+      "time": "11:19",
+      "category": "TRANSPORTASI",
+      "note": "Saldo e toll",
+      "amount": 100000,
+      "type": "expense",
+      "import_hash": "36ce2a8ca0c82195519fccd75bfe2f917f78461d89aa47ffb3234bc4cdddc9fb"
+    },
+    {
+      "display_order": 722,
+      "date": "2026-11-17",
+      "time": "11:19",
+      "category": "TRANSPORTASI",
+      "note": "Parkir bandara",
+      "amount": 50000,
+      "type": "expense",
+      "import_hash": "4c5216d3c89364465077470c09502d50450130ece78a4eb004e21c8ca87d7b89"
+    },
+    {
+      "display_order": 723,
+      "date": "2026-11-17",
+      "time": "12:15",
+      "category": "LAINNYA",
+      "note": "Beli lauk dan sayur",
+      "amount": 159000,
+      "type": "expense",
+      "import_hash": "f606b75ec8edadeff4b3b63f98bca32fdda596cc23514f32946bb6abaaa029cc"
+    },
+    {
+      "display_order": 724,
+      "date": "2026-11-17",
+      "time": "12:15",
+      "category": "KAS OPERASIONAL",
+      "note": "Kas Operasional",
+      "amount": 25000000,
+      "type": "income",
+      "import_hash": "2c2da5f4f3850f0bd37aaad1435a0931053276d295936f1c4f8bee964d83a6a7"
+    },
+    {
+      "display_order": 725,
+      "date": "2026-11-17",
+      "time": "05:16",
+      "category": "MATERIAL",
+      "note": "1 dt batu guli",
+      "amount": 1900000,
+      "type": "expense",
+      "import_hash": "5904949d7bed6421051ad569f5852a0f888c9d6245c07684c6f0ceace83552db"
+    },
+    {
+      "display_order": 726,
+      "date": "2026-11-18",
+      "time": "12:49",
+      "category": "KAS OPERASIONAL",
+      "note": "Kas Operasional",
+      "amount": 20000000,
+      "type": "income",
+      "import_hash": "5f409f3c4428fe5bc56f3a1614cf0e2e3bc58935647cc193daa9b4209c3ffb2c"
+    },
+    {
+      "display_order": 727,
+      "date": "2026-11-18",
+      "time": "13:59",
+      "category": "MATERIAL",
+      "note": "Peluru ransel mini",
+      "amount": 200000,
+      "type": "expense",
+      "import_hash": "37eb31959dfaec7bca4f6194b8407fe4dc476793fe9f469f55ad4a675692f7d6"
+    },
+    {
+      "display_order": 728,
+      "date": "2026-11-18",
+      "time": "21:00",
+      "category": "MATERIAL",
+      "note": "1 roll kawat beton",
+      "amount": 130000,
+      "type": "expense",
+      "import_hash": "b2a7da052417ec5a08bc19dae8ce084eef71d563a2a79489b9c243eaef67222a"
+    },
+    {
+      "display_order": 729,
+      "date": "2026-11-18",
+      "time": "21:01",
+      "category": "LAINNYA",
+      "note": "Makan tamu kisaran",
+      "amount": 107000,
+      "type": "expense",
+      "import_hash": "e45bde8b4f1ae2f12233146c3d7b09e26e6ef04ac824dea979318b62d7881931"
+    },
+    {
+      "display_order": 730,
+      "date": "2026-11-19",
+      "time": "18:46",
+      "category": "MATERIAL",
+      "note": "50 sak semen andalas",
+      "amount": 3250000,
+      "type": "expense",
+      "import_hash": "7c245fe66dad68bd4aabe52c1578b15083bcbdcf0717977280271ac8df797144"
+    },
+    {
+      "display_order": 731,
+      "date": "2026-11-19",
+      "time": "18:47",
+      "category": "MATERIAL",
+      "note": "Cat aqua proof",
+      "amount": 335000,
+      "type": "expense",
+      "import_hash": "61e4fd0274060876afc163b60574e485c4822fca21180805b0efc5284d17c373"
+    },
+    {
+      "display_order": 732,
+      "date": "2026-11-19",
+      "time": "18:47",
+      "category": "MATERIAL",
+      "note": "Aqua gard",
+      "amount": 380000,
+      "type": "expense",
+      "import_hash": "df01dde513deb039d8ef297d55309c6a4007a6f0c93a3acc6b4bc6dbf9b05537"
+    },
+    {
+      "display_order": 733,
+      "date": "2026-11-19",
+      "time": "18:48",
+      "category": "MATERIAL",
+      "note": "40 btg besi beton 12",
+      "amount": 4060000,
+      "type": "expense",
+      "import_hash": "652bd066b6a062cbf068d95715779aef6d51bd2c3fa00ea7bbf2251c26a77a0e"
+    },
+    {
+      "display_order": 734,
+      "date": "2026-11-19",
+      "time": "18:49",
+      "category": "MATERIAL",
+      "note": "25 btg besi beton 10",
+      "amount": 1712000,
+      "type": "expense",
+      "import_hash": "e498b297b7bfbb4aa1fe02f7b4ad7cc765953d325fea24e3302ac535a28396cc"
+    },
+    {
+      "display_order": 735,
+      "date": "2026-11-19",
+      "time": "18:50",
+      "category": "MATERIAL",
+      "note": "Sekop gagang besi",
+      "amount": 95000,
+      "type": "expense",
+      "import_hash": "c4378dd550c91481170bf9c5f742cf59172fa22372ee6eb3e12daa48c7f40655"
+    },
+    {
+      "display_order": 736,
+      "date": "2026-11-19",
+      "time": "18:51",
+      "category": "MATERIAL",
+      "note": "8 engsel izumo",
+      "amount": 144000,
+      "type": "expense",
+      "import_hash": "04de66e4de6191c5d00daef343ce4d67e11ae9c50e1b0de4d4537717dc403c26"
+    },
+    {
+      "display_order": 737,
+      "date": "2026-11-19",
+      "time": "18:52",
+      "category": "MATERIAL",
+      "note": "Tang tembak martello",
+      "amount": 35000,
+      "type": "expense",
+      "import_hash": "af325038372e228edff8a323d1c6429f3550e80286917befb804e28dc295d11e"
+    },
+    {
+      "display_order": 738,
+      "date": "2026-11-19",
+      "time": "18:52",
+      "category": "MATERIAL",
+      "note": "5 m fleksibel",
+      "amount": 40000,
+      "type": "expense",
+      "import_hash": "8b1254f8d618eed52547324b0d46d1a03fa3f5807d12d9c0320af075295b61bb"
+    },
+    {
+      "display_order": 739,
+      "date": "2026-11-19",
+      "time": "18:53",
+      "category": "MATERIAL",
+      "note": "Part kloset",
+      "amount": 120000,
+      "type": "expense",
+      "import_hash": "8fb2d09ea849d2a6cec1dff89b45227f84f62f8e25ea30323602136e07b25902"
+    },
+    {
+      "display_order": 740,
+      "date": "2026-11-19",
+      "time": "18:53",
+      "category": "MATERIAL",
+      "note": "75 kramik 40 x 40 putih",
+      "amount": 5325000,
+      "type": "expense",
+      "import_hash": "8c097f9e765cc308d6b15b9c89a07380dca82a951b1232c297ba84fbaa2e8ebc"
+    },
+    {
+      "display_order": 741,
+      "date": "2026-11-19",
+      "time": "18:54",
+      "category": "KONSUMSI",
+      "note": "-",
+      "amount": 36000,
+      "type": "expense",
+      "import_hash": "9947f2a06142cca65a6f751336c004ea253ff9e0d6bbd25388d4f52c934d753e"
+    },
+    {
+      "display_order": 742,
+      "date": "2026-11-19",
+      "time": "18:55",
+      "category": "MATERIAL",
+      "note": "30 btg besi 20 40 1.2",
+      "amount": 3970000,
+      "type": "expense",
+      "import_hash": "0f1514b954db73bc13537e9fa349729c75ecbf8af135a30d1c83d090e383d752"
+    },
+    {
+      "display_order": 743,
+      "date": "2026-11-19",
+      "time": "18:58",
+      "category": "KAS OPERASIONAL",
+      "note": "Kas Operasional",
+      "amount": 15000000,
+      "type": "income",
+      "import_hash": "517d8675c1a32b74eedda31cd216a423c39127870c40df286eda03213e6737b2"
+    },
+    {
+      "display_order": 744,
+      "date": "2026-11-19",
+      "time": "23:35",
+      "category": "LISTRIK/AIR",
+      "note": "Token listrik dapur",
+      "amount": 505000,
+      "type": "expense",
+      "import_hash": "59942b4f4097f6a41fbbec2581893c9b1ff44dd5015c1237165125757f5320b3"
+    },
+    {
+      "display_order": 745,
+      "date": "2026-11-20",
+      "time": "09:49",
+      "category": "KAS OPERASIONAL",
+      "note": "Kas Operasional",
+      "amount": 25000000,
+      "type": "income",
+      "import_hash": "b817b8a079b89cbeaae163000034b95da66683049451598b16a45c6a584f24ab"
+    },
+    {
+      "display_order": 746,
+      "date": "2026-11-20",
+      "time": "16:01",
+      "category": "MATERIAL",
+      "note": "Peluru tembak beton",
+      "amount": 200000,
+      "type": "expense",
+      "import_hash": "6cb563013a469e51e97bdcef7030cb2b69f1ac273df23fb3a23dc49ea7857687"
+    },
+    {
+      "display_order": 747,
+      "date": "2026-11-20",
+      "time": "16:03",
+      "category": "MATERIAL",
+      "note": "96 kotak kramik lantai",
+      "amount": 18672000,
+      "type": "expense",
+      "import_hash": "253522f66564c49e148a9487aa07b851053ddb486fbc06c16c1f516f929f4c5c"
+    },
+    {
+      "display_order": 748,
+      "date": "2026-11-20",
+      "time": "16:04",
+      "category": "MATERIAL",
+      "note": "46 kotak kramik dinding kamar mandi 60x60",
+      "amount": 13110000,
+      "type": "expense",
+      "import_hash": "f944dc2ef8b3bcb02442a8b8040a22d03b48da9c2cf11563357ccccca27a341d"
+    },
+    {
+      "display_order": 749,
+      "date": "2026-11-20",
+      "time": "16:05",
+      "category": "MATERIAL",
+      "note": "12 kotak kramik lantai kamar mandi 60x60",
+      "amount": 3192000,
+      "type": "expense",
+      "import_hash": "6508758e52b0ebfa014fac80da559218d44dd3a577082ec77234d76944bbda69"
+    },
+    {
+      "display_order": 750,
+      "date": "2026-11-20",
+      "time": "16:06",
+      "category": "MATERIAL",
+      "note": "29 kotak kramik teras",
+      "amount": 2175000,
+      "type": "expense",
+      "import_hash": "b56bb7962e3c855e3a26826aa6cf1c120b4a729118e7fbf075a84b1c4bc40046"
+    },
+    {
+      "display_order": 751,
+      "date": "2026-11-20",
+      "time": "16:06",
+      "category": "MATERIAL",
+      "note": "4 kotak kramik lantai kamar mandi 40x40",
+      "amount": 308000,
+      "type": "expense",
+      "import_hash": "9396091539bc38bc5c9d91558c0fb85414fa4e81e55137fe23a984f1da90ec5a"
+    },
+    {
+      "display_order": 752,
+      "date": "2026-11-20",
+      "time": "16:07",
+      "category": "MATERIAL",
+      "note": "24 kotak kramik dinding kamar mandi 40x40",
+      "amount": 1560000,
+      "type": "expense",
+      "import_hash": "ccf13360b20b7146dff1fa4e67df74c528740ba045064a7ea100fa7c1b8d1c93"
+    },
+    {
+      "display_order": 753,
+      "date": "2026-11-21",
+      "time": "09:53",
+      "category": "KAS OPERASIONAL",
+      "note": "Kas Operasional",
+      "amount": 19400000,
+      "type": "income",
+      "import_hash": "2899dd53f4cf41beb5d714508e808b89891af3ac0f16d0b980f7683f9a4fe44c"
+    },
+    {
+      "display_order": 754,
+      "date": "2026-11-21",
+      "time": "16:53",
+      "category": "UPAH TUKANG",
+      "note": "Pinjaman tukang listrik",
+      "amount": 1000000,
+      "type": "expense",
+      "import_hash": "a36aee025db6566a4d2cd6be790bbced3c8406b6e24593ba5033098123f652f5"
+    },
+    {
+      "display_order": 755,
+      "date": "2026-11-21",
+      "time": "18:42",
+      "category": "OPERASIONAL",
+      "note": "1 lusin cangkir",
+      "amount": 30000,
+      "type": "expense",
+      "import_hash": "ff5b1e88d6bd5e667d5250908eea7b8be7d5af181179d4bccebe01a5d7419abc"
+    },
+    {
+      "display_order": 756,
+      "date": "2026-11-21",
+      "time": "18:43",
+      "category": "MATERIAL",
+      "note": "8 handle plat",
+      "amount": 80000,
+      "type": "expense",
+      "import_hash": "c7b49ba844334bf6b7d821eedef1d3a556ee0cbfb58aa08709834bbdef41e168"
+    },
+    {
+      "display_order": 757,
+      "date": "2026-11-21",
+      "time": "18:44",
+      "category": "MATERIAL",
+      "note": "4 grandel lempar",
+      "amount": 80000,
+      "type": "expense",
+      "import_hash": "043eb4d0072d2b7d81ee5f38b7e4fdb974fdda333bf1257e38fa476af0f71b3a"
+    },
+    {
+      "display_order": 758,
+      "date": "2026-11-21",
+      "time": "18:51",
+      "category": "UPAH TUKANG",
+      "note": "Upah mingguan",
+      "amount": 2000000,
+      "type": "expense",
+      "import_hash": "19c4d80a711aac2d358de0571b290fa278dd2f4bf75179cc49999f7f7c2aa21e"
+    },
+    {
+      "display_order": 759,
+      "date": "2026-11-21",
+      "time": "18:51",
+      "category": "UPAH TUKANG",
+      "note": "Upah mingguan",
+      "amount": 600000,
+      "type": "expense",
+      "import_hash": "cf2828194eba306c81cec861dcb9ec917bd33913b2e035b12b624099e547386c"
+    },
+    {
+      "display_order": 760,
+      "date": "2026-11-21",
+      "time": "11:52",
+      "category": "UPAH TUKANG",
+      "note": "Upah kepala tukang",
+      "amount": 1200000,
+      "type": "expense",
+      "import_hash": "dca0d85b34a65b54a9468189671cda513e6bf1426d9cdafff870ca0e700e031d"
+    },
+    {
+      "display_order": 761,
+      "date": "2026-11-21",
+      "time": "04:52",
+      "category": "UPAH TUKANG",
+      "note": "Upah tukang",
+      "amount": 900000,
+      "type": "expense",
+      "import_hash": "29cdb74655c6a30db1572382d41c74a196f69317388a98115b12a09b5133db43"
+    },
+    {
+      "display_order": 762,
+      "date": "2026-11-21",
+      "time": "11:53",
+      "category": "UPAH TUKANG",
+      "note": "Upah tukang",
+      "amount": 900000,
+      "type": "expense",
+      "import_hash": "e613b92e9511ff98ba4a9193b94f27238eaf57f9a6e3e5d02d94cd5b44fd98df"
+    },
+    {
+      "display_order": 763,
+      "date": "2026-11-21",
+      "time": "11:53",
+      "category": "UPAH TUKANG",
+      "note": "Upah tukang",
+      "amount": 900000,
+      "type": "expense",
+      "import_hash": "ec9de8d34d81c3abdeb150757b6229bcde7d4dd7772196de661b64599b10a79c"
+    },
+    {
+      "display_order": 764,
+      "date": "2026-11-21",
+      "time": "11:54",
+      "category": "UPAH TUKANG",
+      "note": "Upah tukang",
+      "amount": 900000,
+      "type": "expense",
+      "import_hash": "d499a0a8eb595a64d695c83e1edd6c679e644761660055151ae5669228401298"
+    },
+    {
+      "display_order": 765,
+      "date": "2026-11-21",
+      "time": "11:54",
+      "category": "UPAH TUKANG",
+      "note": "Upah tukang",
+      "amount": 900000,
+      "type": "expense",
+      "import_hash": "1a39e1bb50694231da72bff6c6a45214c006699d5f48a916b37d3b697dd0bbea"
+    },
+    {
+      "display_order": 766,
+      "date": "2026-11-21",
+      "time": "11:55",
+      "category": "UPAH TUKANG",
+      "note": "Upah tukang",
+      "amount": 900000,
+      "type": "expense",
+      "import_hash": "7e9a2d6f7d5de5c6cb0a6c9deb3407529a3a6470cb92d4f77dd94d6ec696abe3"
+    },
+    {
+      "display_order": 767,
+      "date": "2026-11-21",
+      "time": "11:55",
+      "category": "UPAH TUKANG",
+      "note": "Upah tukang",
+      "amount": 900000,
+      "type": "expense",
+      "import_hash": "dc8ad96ddbbabe0aa82aa79da1747e793354249473907654cdbf6a2adba858c2"
+    },
+    {
+      "display_order": 768,
+      "date": "2026-11-21",
+      "time": "11:55",
+      "category": "UPAH TUKANG",
+      "note": "Upah tukang",
+      "amount": 900000,
+      "type": "expense",
+      "import_hash": "469fa57adf101f7e6240a7f78741a338a7db0eadad006c0d1c1eca36a00e29e1"
+    },
+    {
+      "display_order": 769,
+      "date": "2026-11-21",
+      "time": "11:56",
+      "category": "UPAH TUKANG",
+      "note": "Upah tukang",
+      "amount": 1050000,
+      "type": "expense",
+      "import_hash": "ee4bb7fd147d72bc09f3855b0bacac9563dd61bc5ac475d64e5c2a28e9c92b6b"
+    },
+    {
+      "display_order": 770,
+      "date": "2026-11-21",
+      "time": "11:56",
+      "category": "UPAH TUKANG",
+      "note": "Upah kernet",
+      "amount": 600000,
+      "type": "expense",
+      "import_hash": "4e14ad5cbe02de5e74cf671537b4b6859bfc0d8d51736ffb7e8e3b5238e3c3ba"
+    },
+    {
+      "display_order": 771,
+      "date": "2026-11-21",
+      "time": "11:56",
+      "category": "UPAH TUKANG",
+      "note": "Upah kernet",
+      "amount": 600000,
+      "type": "expense",
+      "import_hash": "908d1f8014c20b608beffc7f7b7be3e150006ef59dd62d4762ef1ec42586e453"
+    },
+    {
+      "display_order": 772,
+      "date": "2026-11-21",
+      "time": "11:57",
+      "category": "UPAH TUKANG",
+      "note": "Upah kernet",
+      "amount": 600000,
+      "type": "expense",
+      "import_hash": "007c295aabba74d762a44cf9d9022a10b1742abd4d410480f239f1bcf4419f24"
+    },
+    {
+      "display_order": 773,
+      "date": "2026-11-21",
+      "time": "11:57",
+      "category": "UPAH TUKANG",
+      "note": "Upah kernet",
+      "amount": 600000,
+      "type": "expense",
+      "import_hash": "12f0e3b60ccbd2d4c0cc65b498cef5678d1a553152f20e5986797ecbff897f3f"
+    },
+    {
+      "display_order": 774,
+      "date": "2026-11-21",
+      "time": "11:57",
+      "category": "UPAH TUKANG",
+      "note": "Upah kernet",
+      "amount": 600000,
+      "type": "expense",
+      "import_hash": "e2ef6676e90f08a5670b6eaf671a99c4ca6786792640773402cd4790a57667c0"
+    },
+    {
+      "display_order": 775,
+      "date": "2026-11-21",
+      "time": "11:58",
+      "category": "UPAH TUKANG",
+      "note": "Upah kernet",
+      "amount": 600000,
+      "type": "expense",
+      "import_hash": "eba5a28280a42dd7d7af1a44f9c1b2b7e32b665e5de56e429284ea27b4293e17"
+    },
+    {
+      "display_order": 776,
+      "date": "2026-11-21",
+      "time": "11:58",
+      "category": "UPAH TUKANG",
+      "note": "Upah kernet",
+      "amount": 700000,
+      "type": "expense",
+      "import_hash": "b644b237f6ab3114f1ec370be89b41983065907f0b9ab9bce7c2b07e964276e3"
+    },
+    {
+      "display_order": 777,
+      "date": "2026-11-21",
+      "time": "11:59",
+      "category": "UPAH TUKANG",
+      "note": "Upah kernet",
+      "amount": 600000,
+      "type": "expense",
+      "import_hash": "13b753bfd95e49f3239cdc6455665e78088f1f019f784641143fd9594ccb01a0"
+    },
+    {
+      "display_order": 778,
+      "date": "2026-11-23",
+      "time": "06:44",
+      "category": "KAS OPERASIONAL",
+      "note": "Kas Operasional",
+      "amount": 25000000,
+      "type": "income",
+      "import_hash": "45cb9b2b3dc567de1036ac8077c6094fefb07da76b96865bb20838443c2b6127"
+    },
+    {
+      "display_order": 779,
+      "date": "2026-11-23",
+      "time": "18:54",
+      "category": "MATERIAL",
+      "note": "1 kodi seng angsa 7 kaki",
+      "amount": 1580000,
+      "type": "expense",
+      "import_hash": "f36a25ed78654a870cfe918629d6684313e38e362b524dea0865cddc64e770ae"
+    },
+    {
+      "display_order": 780,
+      "date": "2026-11-23",
+      "time": "18:55",
+      "category": "MATERIAL",
+      "note": "2 kg paku seng",
+      "amount": 60000,
+      "type": "expense",
+      "import_hash": "ca0f4478e90a10ff4609629d9cd4ee7c508a2bfbf69d270f1ec82856cee3d5ac"
+    },
+    {
+      "display_order": 781,
+      "date": "2026-11-23",
+      "time": "18:56",
+      "category": "MATERIAL",
+      "note": "2 kg paku 2\"",
+      "amount": 32000,
+      "type": "expense",
+      "import_hash": "cdb1e696242841deecddbbfc2ca9dfd1b5980642e5a66a8a9905756d07c9941d"
+    },
+    {
+      "display_order": 782,
+      "date": "2026-11-23",
+      "time": "18:57",
+      "category": "MATERIAL",
+      "note": "2 kg paku 2,5\"",
+      "amount": 32000,
+      "type": "expense",
+      "import_hash": "500613c34a1d0d0f27c5661e236c44aaff73dc062248c22f22477ca6aec56f96"
+    },
+    {
+      "display_order": 783,
+      "date": "2026-11-23",
+      "time": "18:58",
+      "category": "MATERIAL",
+      "note": "6 btg kayu 2x3",
+      "amount": 402000,
+      "type": "expense",
+      "import_hash": "15ccb558452093f01049369cb37851bccd1e15350aef239283b23dddadd55653"
+    },
+    {
+      "display_order": 784,
+      "date": "2026-11-23",
+      "time": "18:59",
+      "category": "MATERIAL",
+      "note": "10 btg kayu 1,5x2",
+      "amount": 370000,
+      "type": "expense",
+      "import_hash": "a65a3d0a4de8182b348b5d9bb12a8e3590ca39113833b7a5e31af73d1e4e5b3f"
+    },
+    {
+      "display_order": 785,
+      "date": "2026-11-23",
+      "time": "18:59",
+      "category": "MATERIAL",
+      "note": "Lampu hanoc 50 w",
+      "amount": 95000,
+      "type": "expense",
+      "import_hash": "97d8d3a3f58516a8954a5ca5e71fa7005a4107020a8d24845b21f7dcaf4682d5"
+    },
+    {
+      "display_order": 786,
+      "date": "2026-11-23",
+      "time": "19:00",
+      "category": "MATERIAL",
+      "note": "10 m kabel bolsel 2x1,5",
+      "amount": 150000,
+      "type": "expense",
+      "import_hash": "111922103e1f9d0e7a18c337e4398bf67440573eced6fb9637f1c3fb9fe19179"
+    },
+    {
+      "display_order": 787,
+      "date": "2026-11-23",
+      "time": "19:00",
+      "category": "MATERIAL",
+      "note": "Streker cok",
+      "amount": 16000,
+      "type": "expense",
+      "import_hash": "5bf7aa3171223d8d6bf430e8c9eb19a471b59d89035ca494e34293a182854896"
+    },
+    {
+      "display_order": 788,
+      "date": "2026-11-23",
+      "time": "19:01",
+      "category": "MATERIAL",
+      "note": "Fitting gantung",
+      "amount": 5000,
+      "type": "expense",
+      "import_hash": "bd6637dfb6b16d276bc36137a002ec9a4ad12b582e4566933657c88b5e1a89b2"
+    },
+    {
+      "display_order": 789,
+      "date": "2026-11-23",
+      "time": "19:01",
+      "category": "MATERIAL",
+      "note": "Paku tembak",
+      "amount": 70000,
+      "type": "expense",
+      "import_hash": "e3231c4b40f6f2c7cdda4c3c8e45a32ee63ae24b1f157821bfb7ccef07784ea1"
+    },
+    {
+      "display_order": 790,
+      "date": "2026-11-23",
+      "time": "19:02",
+      "category": "MATERIAL",
+      "note": "Lem tembak",
+      "amount": 30000,
+      "type": "expense",
+      "import_hash": "b77e628b97031d15c2e40c8535190f168a90335a9766d4423fcd0189e3ac4180"
+    },
+    {
+      "display_order": 791,
+      "date": "2026-11-23",
+      "time": "19:02",
+      "category": "MATERIAL",
+      "note": "Penata kramik",
+      "amount": 180000,
+      "type": "expense",
+      "import_hash": "0159f84a2c71d2176394de11a48e581671959956f6baa62ced06df72ac54f0f4"
+    },
+    {
+      "display_order": 792,
+      "date": "2026-11-23",
+      "time": "19:03",
+      "category": "MATERIAL",
+      "note": "8 pcs grendel gembok",
+      "amount": 120000,
+      "type": "expense",
+      "import_hash": "32c57dab6fc7e118803b140e81e06c790907ba16e35f058f6c7180c16a45dbf2"
+    },
+    {
+      "display_order": 793,
+      "date": "2026-11-23",
+      "time": "19:03",
+      "category": "MATERIAL",
+      "note": "10 m Pleksible",
+      "amount": 80000,
+      "type": "expense",
+      "import_hash": "c8834194968fbb27869a88d7ba084e741881e5cedda7681df66c95638b3751e7"
+    },
+    {
+      "display_order": 794,
+      "date": "2026-11-23",
+      "time": "19:04",
+      "category": "MATERIAL",
+      "note": "10 m plat besi",
+      "amount": 500000,
+      "type": "expense",
+      "import_hash": "85ca216debb608f1742e13c93d4987ce36649cbc5421e78c9f35d996c964a29b"
+    },
+    {
+      "display_order": 795,
+      "date": "2026-11-23",
+      "time": "19:04",
+      "category": "MATERIAL",
+      "note": "Mata bor 4\"",
+      "amount": 16000,
+      "type": "expense",
+      "import_hash": "426c5173715c6666cbde43163f68ba9613a03a4c54145324384fe6ef5791d20a"
+    },
+    {
+      "display_order": 796,
+      "date": "2026-11-23",
+      "time": "19:05",
+      "category": "LAINNYA",
+      "note": "Perlengkapan belanja racun",
+      "amount": 5033000,
+      "type": "expense",
+      "import_hash": "42223cfdbab064c7d0ed0c4eaee636e2cf1839b8f15aa6bda7212f58e3d37263"
+    },
+    {
+      "display_order": 797,
+      "date": "2026-11-23",
+      "time": "19:06",
+      "category": "MATERIAL",
+      "note": "4 unit water heater",
+      "amount": 8800000,
+      "type": "expense",
+      "import_hash": "7d931628d77495df021f54cda012ec5b1efd67a2954087ee35f81fedf11e8e90"
+    },
+    {
+      "display_order": 798,
+      "date": "2026-11-23",
+      "time": "19:07",
+      "category": "LAINNYA",
+      "note": "Uang jajan",
+      "amount": 200000,
+      "type": "expense",
+      "import_hash": "13b495dcd76d1e1b4966de1f4e35e229b82766dcc70d9c7b2c680986beed5c5c"
+    },
+    {
+      "display_order": 799,
+      "date": "2026-11-23",
+      "time": "19:07",
+      "category": "LAINNYA",
+      "note": "Uang makan dan beli bubur",
+      "amount": 150000,
+      "type": "expense",
+      "import_hash": "36b4ee2bf00c419a55f9bcc4e985751df21a2f3a1a186a8a0530137a79da1c17"
+    },
+    {
+      "display_order": 800,
+      "date": "2026-11-24",
+      "time": "14:28",
+      "category": "KONSUMSI",
+      "note": "Konsumsi pak ricki",
+      "amount": 150000,
+      "type": "expense",
+      "import_hash": "f6e9cdb55dc92821dad624864b7cbd282ea1421597f605f0d06210c5de92dbc1"
+    }
+  ]
+}
