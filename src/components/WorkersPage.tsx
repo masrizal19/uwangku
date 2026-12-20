@@ -135,13 +135,16 @@ export const WorkersPage: React.FC<WorkersPageProps> = ({
           className="uwang-btn ghost sm"
           onPointerDown={spawnRipple}
           onClick={() => {
-            void navigateToExport({
-              projectId: project.id,
-              kind: 'upah',
-              period: 'all',
-              mode: 'rekap',
-              wk: 'all',
-            }).catch((err) => {
+            void navigateToExport(
+              {
+                projectId: project.id,
+                kind: 'upah',
+                period: 'all',
+                mode: 'rekap',
+                wk: 'all',
+              },
+              { target: 'backend' },
+            ).catch((err) => {
               onNotify?.(
                 err instanceof Error ? err.message : 'Gagal membuka halaman export',
                 true,

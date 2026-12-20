@@ -473,14 +473,22 @@
 
 .uwang-stats {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 24px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 18px;
   margin-bottom: 34px;
 }
 
+@media (max-width: 1280px) {
+  .uwang-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 .uwang-st {
-  padding: 22px 22px 24px;
+  padding: 20px 20px 22px;
   box-shadow: 0 14px 0 -8px rgba(255, 255, 255, 0.75), var(--sh);
+  display: flex;
+  flex-direction: column;
 }
 
 .uwang-st .t2 {
@@ -491,17 +499,83 @@
 
 .uwang-st p {
   color: var(--mut);
-  font-size: 14px;
+  font-size: 13.5px;
   line-height: 1.35;
-  margin: 16px 0 14px;
+  margin: 14px 0 10px;
 }
 
 .uwang-st b {
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 500;
   color: var(--ink);
   letter-spacing: 0.2px;
   font-variant-numeric: tabular-nums;
+}
+
+.uwang-st-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+}
+
+.uwang-st-alloc {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid rgba(77, 115, 184, 0.28);
+  background: rgba(77, 115, 184, 0.08);
+  color: var(--pri);
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 9px;
+  cursor: pointer;
+  transition: background 0.18s, border-color 0.18s, transform 0.15s;
+}
+
+.uwang-st-alloc:hover {
+  background: rgba(77, 115, 184, 0.15);
+  border-color: var(--pri);
+}
+
+.uwang-st-alloc:active {
+  transform: scale(0.96);
+}
+
+.uwang-st-alloc.wage {
+  border-color: rgba(77, 179, 109, 0.35);
+  background: rgba(77, 179, 109, 0.1);
+  color: #2f874c;
+}
+
+.uwang-st-alloc.wage:hover {
+  background: rgba(77, 179, 109, 0.18);
+  border-color: #2f874c;
+}
+
+.uwang-fin-wallets {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.uwang-fin-wallets-top {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 14px;
+}
+
+@media (max-width: 900px) {
+  .uwang-fin-wallets-top,
+  .uwang-fin-wallets {
+    grid-template-columns: 1fr;
+  }
 }
 
 .uwang-dots {

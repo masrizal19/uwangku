@@ -15,6 +15,8 @@ import {
   SheetSaveResult,
   Transaction,
   User,
+  WalletBucket,
+  WalletSummary,
   Worker,
   WorkerPayment,
 } from './types';
@@ -36,6 +38,11 @@ import {
 } from './lib/uwangApi';
 import { uwangService } from './lib/uwangService';
 import { isExportRoutePath, navigateToExport } from './lib/exportNavigation';
+import {
+  computeWalletSummaryFromTx,
+  fetchWalletSummary,
+  submitWalletAllocation,
+} from './lib/walletSummary';
 import { AppShell } from './components/AppShell';
 import { AuthView } from './components/AuthView';
 import { DashboardPage, getWorkerWeeklyStatus } from './components/DashboardPage';
@@ -85,6 +92,7 @@ export default function App() {
   const [mutasiOpen, setMutasiOpen] = useState(false);
   const [exportVersion, setExportVersion] = useState(0);
   const [selectionVersion, setSelectionVersion] = useState(0);
+  const [walletSummary, setWalletSummary] = useState<WalletSummary | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
   const [toastState, setToastState] = useState<{ msg: string; bad: boolean; id: number } | null>(
     null,
@@ -118,6 +126,7 @@ export default function App() {
     setProjects([]);
     setPid(null);
     setBundle(EMPTY_BUNDLE);
+    setWalletSummary(null);
     setError(null);
     setAuthMessage(notice);
   }, []);
@@ -159,6 +168,7 @@ export default function App() {
           pidRef.current = null;
           setActiveProjectId(null);
           setBundle(EMPTY_BUNDLE);
+          setWalletSummary(null);
           setError(null);
           setExportVersion((v) => v + 1);
           return { ok: true };
@@ -294,6 +304,27 @@ export default function App() {
     return () => window.removeEventListener('storage', onStorage);
   }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+    if (!user || !pid || !getUwangToken()) {
+      setWalletSummary(null);
+      return;
+    }
+    const cleanPid = pid.trim();
+    if (!cleanPid) {
+      setWalletSummary(null);
+      return;
+    }
+    void fetchWalletSummary(cleanPid, bundle.tx).then((summary) => {
+      if (!cancelled) {
+        setWalletSummary(summary);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [user, pid, bundle.tx, exportVersion]);
+
   const navigate = useCallback((next: PageKey) => {
     setPage(next);
     setAnimKey((k) => k + 1);
@@ -319,6 +350,7 @@ export default function App() {
       setPid(cleanPid);
       setActiveProjectId(cleanPid);
       setBundle(EMPTY_BUNDLE);
+      setWalletSummary(null);
       setPage('home');
       setAnimKey((k) => k + 1);
       inFlightRef.current += 1;
@@ -1008,9 +1040,57 @@ export default function App() {
           });
           return;
         }
+
+        case 'allocate': {
+          const defaultBucket: WalletBucket = arg === 'wage' ? 'wage' : 'operational';
+          const cur =
+            walletSummary && activeProject && walletSummary.project_id === activeProject.id
+              ? walletSummary
+              : computeWalletSummaryFromTx(activeProject?.id || '', bundle.tx);
+          setSheetConfig({
+            title: 'Ambil dari Dana Masuk',
+            intro: `Dana Masuk belum dialokasikan: ${rp(cur.unallocated_income)} · Saldo Operasional: ${rp(cur.operational_balance)} · Saldo Upah Tukang: ${rp(cur.wage_balance)}`,
+            label: 'Simpan Alokasi',
+            fields: [
+              sel(
+                'target_bucket',
+                'Pos Tujuan',
+                [
+                  { value: 'operational', label: 'Operasional' },
+                  { value: 'wage', label: 'Upah Tukang' },
+                ],
+                defaultBucket,
+              ),
+              num('amount', 'Nominal Alokasi (Rp)'),
+              dateField(),
+              area('note', 'Catatan alokasi (opsional)'),
+            ],
+            onSave: wrap(async (v, validPid) => {
+              const bucket: WalletBucket =
+                String(v.target_bucket) === 'wage' ? 'wage' : 'operational';
+              await submitWalletAllocation({
+                project_id: validPid,
+                target_bucket: bucket,
+                amount: Number(v.amount),
+                date: String(v.date || today()),
+                note: String(v.note || ''),
+              });
+              const updated = await fetchWalletSummary(validPid, bundle.tx);
+              setWalletSummary(updated);
+            }),
+          });
+          return;
+        }
       }
     },
-    [user, activeProject, bundle, projects, syncAll, showToast],
+    [user, activeProject, bundle, projects, walletSummary, syncAll, showToast],
+  );
+
+  const handleAllocate = useCallback(
+    (bucket: WalletBucket) => {
+      openForm('allocate', bucket);
+    },
+    [openForm],
   );
 
   const notifs = useMemo<NotifItem[]>(() => {
@@ -1150,13 +1230,16 @@ export default function App() {
       showToast('Pilih atau buat proyek terlebih dahulu', true);
       return;
     }
-    void navigateToExport({
-      projectId: targetPid,
-      kind: 'mutasi',
-      period: 'all',
-      mode: 'rekap',
-      wk: 'all',
-    }).catch((err) => {
+    void navigateToExport(
+      {
+        projectId: targetPid,
+        kind: 'mutasi',
+        period: 'all',
+        mode: 'rekap',
+        wk: 'all',
+      },
+      { target: 'backend' },
+    ).catch((err) => {
       showToast(err instanceof Error ? err.message : 'Gagal membuka halaman export', true);
     });
   };
@@ -1228,8 +1311,10 @@ export default function App() {
             pays={bundle.pays}
             reports={bundle.reports}
             notifs={notifs}
+            walletSummary={walletSummary}
             onNavigate={navigate}
             onOpenForm={openForm}
+            onAllocate={handleAllocate}
           />
         )}
 
@@ -1238,12 +1323,14 @@ export default function App() {
             project={activeProject}
             tx={bundle.tx}
             pays={bundle.pays}
+            walletSummary={walletSummary}
             filter={filter}
             searchQuery={searchQuery}
             busy={actionBusy}
             selectionVersion={selectionVersion}
             onFilterChange={setFilter}
             onOpenForm={openForm}
+            onAllocate={handleAllocate}
             onDeleteTx={(t: Transaction) => {
               const linkedPay = t.reference_id
                 ? bundle.pays.find((p) => p.id === t.reference_id)

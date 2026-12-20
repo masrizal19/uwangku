@@ -6,6 +6,8 @@ import {
   Project,
   RekapPeriodMode,
   Transaction,
+  WalletBucket,
+  WalletSummary,
   WorkerPayment,
 } from '../types';
 import {
@@ -13,6 +15,7 @@ import {
   isDateInRange,
   resolvePeriodRange,
 } from '../lib/rekapUtils';
+import { computeWalletSummaryFromTx } from '../lib/walletSummary';
 import { isWageCategory, rp, spawnRipple } from '../lib/store';
 import { navigateToExport } from '../lib/exportNavigation';
 import { resolveSafeMediaUrl } from '../lib/uwangApi';
@@ -24,12 +27,14 @@ interface FinancePageProps {
   project: Project | undefined;
   tx: Transaction[];
   pays: WorkerPayment[];
+  walletSummary: WalletSummary | null;
   filter: FinanceFilter;
   searchQuery: string;
   busy?: boolean;
   selectionVersion?: number;
   onFilterChange: (f: FinanceFilter) => void;
   onOpenForm: (kind: FormKind, arg?: string) => void;
+  onAllocate: (bucket: WalletBucket) => void;
   onDeleteTx: (t: Transaction) => void;
   onBulkDelete: (items: BulkDeleteItem[]) => void;
   onResetProject: () => void;
@@ -47,12 +52,14 @@ export const FinancePage: React.FC<FinancePageProps> = ({
   project,
   tx,
   pays,
+  walletSummary,
   filter,
   searchQuery,
   busy = false,
   selectionVersion = 0,
   onFilterChange,
   onOpenForm,
+  onAllocate,
   onDeleteTx,
   onBulkDelete,
   onResetProject,
@@ -196,8 +203,96 @@ export const FinancePage: React.FC<FinancePageProps> = ({
     }
   };
 
+  const ws =
+    walletSummary && walletSummary.project_id === project.id
+      ? walletSummary
+      : computeWalletSummaryFromTx(project.id, tx);
+  const totalExp = ws.operational_expense + ws.wage_expense;
+  const remainingBalance = ws.total_income - totalExp;
+  const budgetPct = project.budget_amount > 0 ? (totalExp / project.budget_amount) * 100 : 0;
+
   return (
     <>
+      <div className="uwang-fin-wallets-top">
+        <div className="uwang-card uwang-st" style={{ ['--i' as string]: 0 }}>
+          <div className="t2">
+            <Icon name="wallet" color={C.r} size={28} strokeWidth={1.7} />
+          </div>
+          <p>Total Dana Masuk</p>
+          <b className="tabular-nums">{rp(ws.total_income)}</b>
+        </div>
+        <div className="uwang-card uwang-st" style={{ ['--i' as string]: 1 }}>
+          <div className="t2">
+            <Icon name="cal" color={C.y} size={28} strokeWidth={1.7} />
+          </div>
+          <p>Sisa Saldo</p>
+          <b className="tabular-nums" style={{ color: remainingBalance < 0 ? C.r : undefined }}>
+            {rp(remainingBalance)}
+          </b>
+        </div>
+        <div className="uwang-card uwang-st" style={{ ['--i' as string]: 2 }}>
+          <div className="t2">
+            <Icon name="chart" color={C.g} size={28} strokeWidth={1.7} />
+          </div>
+          <p>Progress Budget</p>
+          <b className="tabular-nums">{budgetPct.toFixed(1)}%</b>
+        </div>
+      </div>
+
+      <div className="uwang-fin-wallets">
+        <div className="uwang-card uwang-st" style={{ ['--i' as string]: 3 }}>
+          <div className="t2">
+            <Icon name="box" color={C.b} size={28} strokeWidth={1.7} />
+            <span
+              className={`uwang-badge ${
+                ws.operational_balance < 0 ? 'bad' : ws.operational_balance > 0 ? 'ok' : 'warn'
+              }`}
+            >
+              Saldo Operasional: {rp(ws.operational_balance)}
+            </span>
+          </div>
+          <p>Pengeluaran Operasional</p>
+          <b className="tabular-nums">{rp(ws.operational_expense)}</b>
+          <div className="uwang-st-meta">
+            <button
+              type="button"
+              className="uwang-st-alloc"
+              disabled={busy}
+              onPointerDown={spawnRipple}
+              onClick={() => onAllocate('operational')}
+            >
+              + Ambil dari Dana Masuk
+            </button>
+          </div>
+        </div>
+
+        <div className="uwang-card uwang-st" style={{ ['--i' as string]: 4 }}>
+          <div className="t2">
+            <Icon name="users" color={C.g} size={28} strokeWidth={1.7} />
+            <span
+              className={`uwang-badge ${
+                ws.wage_balance < 0 ? 'bad' : ws.wage_balance > 0 ? 'ok' : 'warn'
+              }`}
+            >
+              Saldo Upah Tukang: {rp(ws.wage_balance)}
+            </span>
+          </div>
+          <p>Pengeluaran Upah Kerja</p>
+          <b className="tabular-nums">{rp(ws.wage_expense)}</b>
+          <div className="uwang-st-meta">
+            <button
+              type="button"
+              className="uwang-st-alloc wage"
+              disabled={busy}
+              onPointerDown={spawnRipple}
+              onClick={() => onAllocate('wage')}
+            >
+              + Ambil dari Dana Masuk
+            </button>
+          </div>
+        </div>
+      </div>
+
       <div
         className="uwang-row"
         style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}
@@ -255,15 +350,18 @@ export const FinancePage: React.FC<FinancePageProps> = ({
             onClick={() => {
               const p =
                 periodMode === 'all' ? 'all' : periodMode === 'month' ? 'month' : 'range';
-              void navigateToExport({
-                projectId: project.id,
-                kind: 'mutasi',
-                period: p,
-                from: p === 'range' ? periodRange.start || customStart || '' : '',
-                to: p === 'range' ? periodRange.end || customEnd || '' : '',
-                mode: 'rekap',
-                wk: 'all',
-              }).catch((err) => {
+              void navigateToExport(
+                {
+                  projectId: project.id,
+                  kind: 'mutasi',
+                  period: p,
+                  from: p === 'range' ? periodRange.start || customStart || '' : '',
+                  to: p === 'range' ? periodRange.end || customEnd || '' : '',
+                  mode: 'rekap',
+                  wk: 'all',
+                },
+                { target: 'backend' },
+              ).catch((err) => {
                 onNotify?.(
                   err instanceof Error ? err.message : 'Gagal membuka halaman export',
                   true,

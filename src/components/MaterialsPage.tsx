@@ -133,13 +133,16 @@ export const MaterialsPage: React.FC<MaterialsPageProps> = ({
           className="uwang-btn ghost sm"
           onPointerDown={spawnRipple}
           onClick={() => {
-            void navigateToExport({
-              projectId: project.id,
-              kind: 'barang',
-              period: 'all',
-              mode: 'rekap',
-              wk: 'all',
-            }).catch((err) => {
+            void navigateToExport(
+              {
+                projectId: project.id,
+                kind: 'barang',
+                period: 'all',
+                mode: 'rekap',
+                wk: 'all',
+              },
+              { target: 'backend' },
+            ).catch((err) => {
               onNotify?.(
                 err instanceof Error ? err.message : 'Gagal membuka halaman export',
                 true,

@@ -112,7 +112,14 @@ export function isExportRoutePath(pathname: string = window.location.pathname): 
  * selalu menyertakan header Authorization: Bearer <TOKEN> dan credentials: 'include'.
  */
 export async function exportApiFetch<T = Record<string, unknown>>(
-  file: 'session.php' | 'setting.php' | 'save.php' | 'scale.php' | 'download.php',
+  file:
+    | 'session.php'
+    | 'setting.php'
+    | 'save.php'
+    | 'scale.php'
+    | 'download.php'
+    | 'wallet_summary.php'
+    | 'allocate.php',
   opts: {
     method?: 'GET' | 'POST';
     query?: Record<string, string | number | undefined | null>;
@@ -229,12 +236,28 @@ export const exportApi = {
       },
       responseType: 'blob',
     }),
+  getWalletSummary: (projectId: string) =>
+    exportApiFetch<Record<string, unknown>>('wallet_summary.php', {
+      method: 'GET',
+      query: { project_id: projectId },
+    }),
+  allocateWallet: (payload: {
+    project_id: string;
+    target_bucket: 'operational' | 'wage';
+    amount: number;
+    date: string;
+    note?: string;
+  }) =>
+    exportApiFetch<Record<string, unknown>>('allocate.php', {
+      method: 'POST',
+      body: payload,
+    }),
 };
 
 /**
  * Navigasi penuh (TANPA iframe, TANPA modal embed) ke halaman Export / Cetak:
- * - Default ('public'): https://uwang.mkverse.my.id/export?project_id=...&kind=...&period=...&from=...&to=...&mode=...&wk=...
- * - Backend ('backend'): https://api-uwangku.mkverse.my.id/api/export/index-export.php?...
+ * - Default ('backend'): https://api-uwangku.mkverse.my.id/api/export/index-export.php?project_id=...&kind=...&period=...&from=...&to=...&mode=...&wk=...
+ * - Opsional ('public'): https://uwang.mkverse.my.id/export?...
  *
  * Selalu melakukan exchange Bearer token ke api/export/session.php terlebih dahulu
  * dan menggunakan window.location.assign(url) agar aman dari popup blocker dan tanpa iframe.
@@ -254,7 +277,7 @@ export async function navigateToExport(
     sessionSynced = sync.ok;
   }
 
-  const target = options.target || 'public';
+  const target = options.target || 'backend';
   const url = buildExportUrl(params, target);
   window.location.assign(url);
   return { url, sessionSynced };

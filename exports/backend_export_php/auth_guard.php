@@ -449,3 +449,129 @@ function export_render_html_error(int $status, string $title, string $message): 
 HTML;
     exit;
 }
+
+function export_uuid_v4(): string
+{
+    $data = random_bytes(16);
+    $data[6] = chr((ord($data[6]) & 0x0f) | 0x40);
+    $data[8] = chr((ord($data[8]) & 0x3f) | 0x80);
+    return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($data), 4));
+}
+
+function export_ensure_allocations_table(PDO $pdo): void
+{
+    $pdo->exec(
+        'CREATE TABLE IF NOT EXISTS `uwang_wallet_allocations` (
+            `id` CHAR(36) NOT NULL,
+            `user_id` CHAR(36) NOT NULL,
+            `project_id` CHAR(36) NOT NULL,
+            `target_bucket` ENUM("operational","wage") NOT NULL,
+            `amount` DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+            `date` DATE NOT NULL,
+            `note` TEXT NULL,
+            `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (`id`),
+            KEY `idx_wallet_alloc_proj` (`project_id`, `user_id`, `date`),
+            KEY `idx_wallet_alloc_bucket` (`project_id`, `target_bucket`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+    );
+}
+
+function export_compute_wallet_summary(
+    PDO $pdo,
+    string $userId,
+    string $projectId,
+    bool $includeAllocations = true,
+    bool $ensureTable = true
+): array
+{
+    $txStmt = $pdo->prepare(
+        'SELECT `type`, `category`, `amount`
+         FROM uwang_transactions
+         WHERE project_id = :pid AND user_id = :uid'
+    );
+    $txStmt->execute([':pid' => $projectId, ':uid' => $userId]);
+    $rows = $txStmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+
+    $totalIncome = 0.0;
+    $operationalExpense = 0.0;
+    $wageExpense = 0.0;
+
+    foreach ($rows as $row) {
+        $amt = (float)($row['amount'] ?? 0);
+        $type = strtolower(trim((string)($row['type'] ?? 'expense')));
+        if ($type === 'income') {
+            $totalIncome += $amt;
+        } else {
+            $canon = export_canonical_category((string)($row['category'] ?? ''), $type);
+            if ($canon === 'wage') {
+                $wageExpense += $amt;
+            } else {
+                $operationalExpense += $amt;
+            }
+        }
+    }
+
+    $operationalAllocated = 0.0;
+    $wageAllocated = 0.0;
+    $allocations = [];
+
+    try {
+        if ($ensureTable) {
+            export_ensure_allocations_table($pdo);
+        }
+        $allocStmt = $pdo->prepare(
+            'SELECT id, project_id, target_bucket, amount, `date`, note, created_at
+             FROM uwang_wallet_allocations
+             WHERE project_id = :pid AND user_id = :uid
+             ORDER BY `date` DESC, created_at DESC'
+        );
+        $allocStmt->execute([':pid' => $projectId, ':uid' => $userId]);
+        $allocRows = $allocStmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+
+        foreach ($allocRows as $a) {
+            $bucket = strtolower(trim((string)($a['target_bucket'] ?? 'operational'))) === 'wage'
+                ? 'wage'
+                : 'operational';
+            $amt = (float)($a['amount'] ?? 0);
+            if ($bucket === 'wage') {
+                $wageAllocated += $amt;
+            } else {
+                $operationalAllocated += $amt;
+            }
+            if ($includeAllocations && count($allocations) < 50) {
+                $allocations[] = [
+                    'id' => (string)$a['id'],
+                    'project_id' => (string)$a['project_id'],
+                    'target_bucket' => $bucket,
+                    'amount' => $amt,
+                    'date' => (string)$a['date'],
+                    'note' => isset($a['note']) && $a['note'] !== null ? (string)$a['note'] : null,
+                    'created_at' => isset($a['created_at']) ? (string)$a['created_at'] : null,
+                ];
+            }
+        }
+    } catch (Throwable $e) {
+        error_log('uwang wallet allocations read warning: ' . $e->getMessage());
+    }
+
+    $totalExpense = $operationalExpense + $wageExpense;
+    $remainingBalance = $totalIncome - $totalExpense;
+    $unallocatedIncome = $totalIncome - ($operationalAllocated + $wageAllocated);
+
+    return [
+        'project_id' => $projectId,
+        'total_income' => $totalIncome,
+        'total_expense' => $totalExpense,
+        'operational_expense' => $operationalExpense,
+        'wage_expense' => $wageExpense,
+        'operational_allocated' => $operationalAllocated,
+        'wage_allocated' => $wageAllocated,
+        'unallocated_income' => $unallocatedIncome,
+        'operational_balance' => $operationalAllocated - $operationalExpense,
+        'wage_balance' => $wageAllocated - $wageExpense,
+        'remaining_balance' => $remainingBalance,
+        'allocations' => $allocations,
+    ];
+}
+

@@ -8,9 +8,12 @@ import {
   Project,
   Transaction,
   User,
+  WalletBucket,
+  WalletSummary,
   Worker,
   WorkerPayment,
 } from '../types';
+import { computeWalletSummaryFromTx } from '../lib/walletSummary';
 import { rp, spawnRipple, today, weekKey } from '../lib/store';
 import { AnimatedAmount } from './AnimatedAmount';
 import { EmptyProjectCard } from './EmptyProjectCard';
@@ -20,12 +23,14 @@ interface DashboardPageProps {
   user: User;
   project: Project | undefined;
   tx: Transaction[];
+  walletSummary: WalletSummary | null;
   workers: Worker[];
   pays: WorkerPayment[];
   reports: DailyReport[];
   notifs: NotifItem[];
   onNavigate: (page: PageKey) => void;
   onOpenForm: (kind: FormKind, arg?: string) => void;
+  onAllocate: (bucket: WalletBucket) => void;
 }
 
 export const getWorkerWeeklyStatus = (
@@ -44,19 +49,28 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   user,
   project,
   tx,
+  walletSummary,
   workers,
   pays,
   reports,
   notifs,
   onNavigate,
   onOpenForm,
+  onAllocate,
 }) => {
   const [barWidth, setBarWidth] = useState(0);
 
-  const inc = tx.filter((x) => x.type === 'income').reduce((a, x) => a + x.amount, 0);
-  const exp = tx.filter((x) => x.type === 'expense').reduce((a, x) => a + x.amount, 0);
-  const bal = inc - exp;
-  const pct = project && project.budget_amount > 0 ? (exp / project.budget_amount) * 100 : 0;
+  const ws =
+    walletSummary && project && walletSummary.project_id === project.id
+      ? walletSummary
+      : computeWalletSummaryFromTx(project?.id || '', tx);
+
+  const inc = ws.total_income;
+  const opsExp = ws.operational_expense;
+  const wageExp = ws.wage_expense;
+  const totalExp = opsExp + wageExp;
+  const bal = inc - totalExp;
+  const pct = project && project.budget_amount > 0 ? (totalExp / project.budget_amount) * 100 : 0;
 
   useEffect(() => {
     const id = requestAnimationFrame(() => {
@@ -94,11 +108,35 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     key: string;
     value: number;
     isPct?: boolean;
+    bucket?: WalletBucket;
+    bucketLabel?: string;
+    bucketBalance?: number;
   }[] = [
     { i: 1, icon: 'wallet', color: C.r, label: <>Total Dana<br />Masuk</>, key: 'inc', value: inc },
-    { i: 2, icon: 'list', color: C.b, label: <>Total<br />Pengeluaran</>, key: 'exp', value: exp },
-    { i: 3, icon: 'cal', color: C.y, label: <>Sisa<br />Saldo</>, key: 'bal', value: bal },
-    { i: 4, icon: 'chart', color: C.g, label: <>Progress<br />Budget</>, key: 'pct', value: pct, isPct: true },
+    {
+      i: 2,
+      icon: 'box',
+      color: C.b,
+      label: <>Pengeluaran<br />Operasional</>,
+      key: 'ops_exp',
+      value: opsExp,
+      bucket: 'operational',
+      bucketLabel: 'Saldo Operasional',
+      bucketBalance: ws.operational_balance,
+    },
+    {
+      i: 3,
+      icon: 'users',
+      color: C.g,
+      label: <>Pengeluaran<br />Upah Kerja</>,
+      key: 'wage_exp',
+      value: wageExp,
+      bucket: 'wage',
+      bucketLabel: 'Saldo Upah Tukang',
+      bucketBalance: ws.wage_balance,
+    },
+    { i: 4, icon: 'cal', color: C.y, label: <>Sisa<br />Saldo</>, key: 'bal', value: bal },
+    { i: 5, icon: 'chart', color: C.g, label: <>Progress<br />Budget</>, key: 'pct', value: pct, isPct: true },
   ];
 
   const tiles: { kind: FormKind; icon: IconName; color: string; label: string }[] = [
@@ -176,12 +214,12 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         {stats.map((st) => (
           <div key={st.key} className="uwang-card uwang-st" style={{ ['--i' as string]: st.i }}>
             <div className="t2">
-              <Icon name={st.icon} color={st.color} size={34} strokeWidth={1.7} />
+              <Icon name={st.icon} color={st.color} size={32} strokeWidth={1.7} />
               <button
                 type="button"
                 className="uwang-dots"
                 aria-label="Lihat detail"
-                onClick={() => onNavigate('fin')}
+                onClick={() => onNavigate(st.bucket === 'wage' ? 'wrk' : 'fin')}
               >
                 <Icon name="dots" size={18} />
               </button>
@@ -191,6 +229,30 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               <b className="tabular-nums">{pct.toFixed(1)}%</b>
             ) : (
               <AnimatedAmount value={st.value} cacheKey={`${project.id}_${st.key}`} />
+            )}
+
+            {st.bucket && (
+              <div className="uwang-st-meta">
+                <span
+                  className={`uwang-badge ${
+                    (st.bucketBalance ?? 0) < 0
+                      ? 'bad'
+                      : (st.bucketBalance ?? 0) > 0
+                        ? 'ok'
+                        : 'warn'
+                  }`}
+                >
+                  {st.bucketLabel}: {rp(st.bucketBalance ?? 0)}
+                </span>
+                <button
+                  type="button"
+                  className={`uwang-st-alloc ${st.bucket === 'wage' ? 'wage' : ''}`}
+                  onPointerDown={spawnRipple}
+                  onClick={() => onAllocate(st.bucket!)}
+                >
+                  + Ambil dari Dana Masuk
+                </button>
+              </div>
             )}
           </div>
         ))}
@@ -206,9 +268,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             />
           </div>
           <small className="tabular-nums">
-            {rp(exp)} terpakai ·{' '}
+            {rp(totalExp)} terpakai ·{' '}
             {project.budget_amount > 0
-              ? `sisa ${rp(project.budget_amount - exp)}`
+              ? `sisa ${rp(project.budget_amount - totalExp)}`
               : 'budget belum diisi'}
           </small>
           <div className="uwang-li" style={{ marginTop: 14, border: 0, paddingBottom: 0 }}>

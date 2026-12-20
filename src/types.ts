@@ -149,6 +149,34 @@ export interface SyncResult {
   bundle: ProjectBundle;
 }
 
+export type WalletBucket = 'operational' | 'wage';
+
+export interface WalletAllocation {
+  id: string;
+  project_id: string;
+  target_bucket: WalletBucket;
+  amount: number;
+  date: string;
+  note?: string;
+  created_at?: string;
+}
+
+export interface WalletSummary {
+  project_id: string;
+  total_income: number;
+  total_expense: number;
+  operational_expense: number;
+  wage_expense: number;
+  operational_allocated: number;
+  wage_allocated: number;
+  unallocated_income: number;
+  operational_balance: number;
+  wage_balance: number;
+  remaining_balance: number;
+  source: 'server' | 'computed';
+  allocations?: WalletAllocation[];
+}
+
 export interface AuthActionResult {
   user?: User | null;
   token?: string;
@@ -192,7 +220,8 @@ export type FormKind =
   | 'editmat'
   | 'editworker'
   | 'editreport'
-  | 'editprj';
+  | 'editprj'
+  | 'allocate';
 
 export interface FieldOption {
   value: string;

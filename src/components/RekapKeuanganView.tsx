@@ -461,7 +461,7 @@ export const RekapKeuanganView: React.FC<RekapKeuanganViewProps> = ({
 
   const handleOpenFullExport = (
     kind: ExportKind = 'mutasi',
-    target: 'public' | 'backend' = 'public',
+    target: 'public' | 'backend' = 'backend',
   ) => {
     void navigateToExport(buildExportQueryPayload(kind), { target }).catch((err) => {
       onNotify(
@@ -725,7 +725,7 @@ export const RekapKeuanganView: React.FC<RekapKeuanganViewProps> = ({
           <button
             type="button"
             className="rekap-btn pdf"
-            onClick={() => handleOpenFullExport('mutasi', 'public')}
+            onClick={() => handleOpenFullExport('mutasi', 'backend')}
           >
             <Icon name="list" color="#0f172a" size={14} strokeWidth={2.2} />
             Cetak / Export Mutasi
@@ -733,7 +733,7 @@ export const RekapKeuanganView: React.FC<RekapKeuanganViewProps> = ({
           <button
             type="button"
             className="rekap-btn csv"
-            onClick={() => handleOpenFullExport('upah', 'public')}
+            onClick={() => handleOpenFullExport('upah', 'backend')}
           >
             <Icon name="users" color="#0f172a" size={14} strokeWidth={2.2} />
             Export Upah
@@ -741,7 +741,7 @@ export const RekapKeuanganView: React.FC<RekapKeuanganViewProps> = ({
           <button
             type="button"
             className="rekap-btn csv"
-            onClick={() => handleOpenFullExport('barang', 'public')}
+            onClick={() => handleOpenFullExport('barang', 'backend')}
           >
             <Icon name="box" color="#0f172a" size={14} strokeWidth={2.2} />
             Export Barang

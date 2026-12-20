@@ -84,6 +84,7 @@ foreach ($transactions as $t) {
     }
 }
 $sumBalance = $sumIncome - $sumExpense;
+$walletSummary = export_compute_wallet_summary($pdo, $uid, $pid, false);
 
 // Data tukang & pembayaran upah
 $workersStmt = $pdo->prepare(
@@ -305,11 +306,23 @@ $headingTitle = $params['kind'] === 'upah'
 
       <?php if ($params['kind'] === 'mutasi'): ?>
         <div class="kpis">
-          <div class="kpi inc"><small>Dana Masuk</small><b><?= export_esc(export_rp($sumIncome)) ?></b></div>
-          <div class="kpi exp"><small>Pengeluaran</small><b><?= export_esc(export_rp($sumExpense)) ?></b></div>
-          <div class="kpi wage"><small>Upah Tukang</small><b><?= export_esc(export_rp($sumWage)) ?></b></div>
+          <div class="kpi inc">
+            <small>Dana Masuk</small>
+            <b><?= export_esc(export_rp($sumIncome)) ?></b>
+            <small style="margin-top:4px;font-weight:600;text-transform:none;">Belum dialokasi: <?= export_esc(export_rp($walletSummary['unallocated_income'])) ?></small>
+          </div>
+          <div class="kpi exp">
+            <small>Pengeluaran Operasional</small>
+            <b><?= export_esc(export_rp($walletSummary['operational_expense'])) ?></b>
+            <small style="margin-top:4px;font-weight:600;text-transform:none;">Saldo pos: <?= export_esc(export_rp($walletSummary['operational_balance'])) ?></small>
+          </div>
+          <div class="kpi wage">
+            <small>Pengeluaran Upah Kerja</small>
+            <b><?= export_esc(export_rp($walletSummary['wage_expense'])) ?></b>
+            <small style="margin-top:4px;font-weight:600;text-transform:none;">Saldo pos: <?= export_esc(export_rp($walletSummary['wage_balance'])) ?></small>
+          </div>
           <div class="kpi mat"><small>Bahan / Material</small><b><?= export_esc(export_rp($sumMaterial)) ?></b></div>
-          <div class="kpi bal"><small>Sisa Kas</small><b><?= ($sumBalance < 0 ? '-' : '') . export_esc(export_rp(abs($sumBalance))) ?></b></div>
+          <div class="kpi bal"><small>Sisa Saldo</small><b><?= ($sumBalance < 0 ? '-' : '') . export_esc(export_rp(abs($sumBalance))) ?></b></div>
         </div>
 
         <?php if (count($transactions) === 0): ?>
