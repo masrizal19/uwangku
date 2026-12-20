@@ -84,6 +84,7 @@ export const SheetModal: React.FC<SheetModalProps> = ({ config, onClose, onSaved
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     setSaving(true);
     setError('');
     try {

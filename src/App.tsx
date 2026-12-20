@@ -208,6 +208,17 @@ export default function App() {
     [resetSessionToAuth],
   );
 
+  const syncAll = useCallback(
+    async (
+      activeProjectId?: string | null,
+      options?: { preserveProject?: Project },
+    ): Promise<{ ok: boolean; error?: string; unauthorized?: boolean }> => {
+      const targetPid = (activeProjectId !== undefined ? activeProjectId : pidRef.current)?.trim() || null;
+      return refetch(user, targetPid, options);
+    },
+    [refetch, user],
+  );
+
   useEffect(() => {
     let cancelled = false;
 
@@ -335,7 +346,7 @@ export default function App() {
         onSave: async (vals): Promise<void | SheetSaveResult> => {
           await onConfirm(vals);
           if (user && getUwangToken()) {
-            const syncRes = await refetch(user, pidRef.current);
+            const syncRes = await syncAll(pidRef.current);
             if (!syncRes.ok && !syncRes.unauthorized) {
               return {
                 message: `Perubahan tersimpan, namun gagal sinkronisasi: ${syncRes.error}`,
@@ -346,7 +357,7 @@ export default function App() {
         },
       });
     },
-    [user, refetch],
+    [user, syncAll],
   );
 
   const openForm = useCallback(
@@ -419,7 +430,7 @@ export default function App() {
             throw new Error('Proyek aktif belum dipilih');
           }
           await fn(v, validPid);
-          const syncRes = await refetch(user, validPid);
+          const syncRes = await syncAll(validPid);
           if (!syncRes.ok && !syncRes.unauthorized) {
             return {
               message: `Data tersimpan, namun gagal sinkronisasi: ${syncRes.error}`,
@@ -664,7 +675,7 @@ export default function App() {
               setPage('home');
               setAnimKey((k) => k + 1);
 
-              const syncRes = await refetch(user, created.id, { preserveProject: created });
+              const syncRes = await syncAll(created.id, { preserveProject: created });
               if (!syncRes.ok && !syncRes.unauthorized) {
                 return {
                   message: `Proyek dibuat, namun gagal sinkronisasi: ${syncRes.error}`,
@@ -926,7 +937,7 @@ export default function App() {
         }
       }
     },
-    [user, activeProject, bundle, projects, refetch, showToast],
+    [user, activeProject, bundle, projects, syncAll, showToast],
   );
 
   const notifs = useMemo<NotifItem[]>(() => {

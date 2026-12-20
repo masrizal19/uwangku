@@ -448,9 +448,9 @@ export const uwangService = {
   ) {
     const validPid = requireProjectId(pid);
     return uwangApiClient.post(
-      '/sync.php',
-      { action: 'add_report', project_id: validPid, ...v },
-      { query: { action: 'add_report', project_id: validPid } },
+      '/reports.php',
+      { action: 'save', project_id: validPid, ...v },
+      { query: { action: 'save', project_id: validPid } },
     );
   },
 
@@ -587,12 +587,17 @@ export const uwangService = {
   ) {
     const validPid = requireProjectId(pid);
     if (!(v.amount > 0)) throw new Error('Nominal harus lebih dari 0');
-    return uwangApiClient.post('/transactions.php', {
-      project_id: validPid,
-      wallet_id: walletId || `w_${validPid}`,
-      type,
-      ...v,
-    });
+    return uwangApiClient.post(
+      '/transactions.php',
+      {
+        action: 'save',
+        project_id: validPid,
+        wallet_id: walletId || `w_${validPid}`,
+        type,
+        ...v,
+      },
+      { query: { action: 'save', project_id: validPid } },
+    );
   },
 
   async editTx(
@@ -662,8 +667,14 @@ export const uwangService = {
     if (!v.name.trim() || !(v.qty > 0)) throw new Error('Nama dan jumlah wajib diisi');
     return uwangApiClient.post(
       '/materials.php',
-      { action: 'in', project_id: validPid, wallet_id: walletId || `w_${validPid}`, ...v },
-      { query: { action: 'in', project_id: validPid } },
+      {
+        action: 'log',
+        type: 'in',
+        project_id: validPid,
+        wallet_id: walletId || `w_${validPid}`,
+        ...v,
+      },
+      { query: { action: 'log', project_id: validPid } },
     );
   },
 
@@ -676,8 +687,8 @@ export const uwangService = {
     if (!(v.qty > 0)) throw new Error('Jumlah harus lebih dari 0');
     return uwangApiClient.post(
       '/materials.php',
-      { action: 'out', project_id: validPid, type, ...v },
-      { query: { action: 'out', project_id: validPid } },
+      { action: 'log', project_id: validPid, type, ...v },
+      { query: { action: 'log', project_id: validPid } },
     );
   },
 
@@ -740,7 +751,11 @@ export const uwangService = {
   async addWorker(pid: string, v: { name: string; role: string; wage: number }) {
     const validPid = requireProjectId(pid);
     if (!v.name.trim()) throw new Error('Nama wajib diisi');
-    return uwangApiClient.post('/workers.php', { project_id: validPid, ...v });
+    return uwangApiClient.post(
+      '/workers.php',
+      { action: 'save', project_id: validPid, ...v },
+      { query: { action: 'save', project_id: validPid } },
+    );
   },
 
   async editWorker(id: string, v: { name: string; role: string; wage: number }, pid?: string) {
