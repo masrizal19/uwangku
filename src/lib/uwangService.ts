@@ -431,12 +431,23 @@ export const uwangService = {
 
     // Do NOT auto-create empty/dummy projects or records when backend returns none
     const bundle = activeProjectId ? extractBundle(inner, res) : emptyBundle();
+    const rawWallet =
+      inner.wallet_summary ??
+      res.wallet_summary ??
+      inner.summary ??
+      res.summary ??
+      null;
+    const walletSummaryRaw =
+      rawWallet && typeof rawWallet === 'object' && !Array.isArray(rawWallet)
+        ? (rawWallet as RawObj)
+        : null;
 
     return {
       user,
       projects,
       activeProjectId,
       bundle,
+      walletSummaryRaw,
     };
   },
 

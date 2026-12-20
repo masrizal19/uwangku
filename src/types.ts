@@ -147,6 +147,7 @@ export interface SyncResult {
   projects: Project[];
   activeProjectId: string | null;
   bundle: ProjectBundle;
+  walletSummaryRaw?: Record<string, unknown> | null;
 }
 
 export type WalletBucket = 'operational' | 'wage';

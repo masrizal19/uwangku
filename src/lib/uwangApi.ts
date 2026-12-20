@@ -212,6 +212,7 @@ export async function uwangRequest<T = unknown>(
     const token = getUwangToken();
     if (token) {
       headers.Authorization = `Bearer ${token}`;
+      headers['X-Uwango-Token'] = token;
     }
   }
 
