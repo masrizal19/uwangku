@@ -7,7 +7,7 @@ import { C, Icon } from './Icons';
 interface SheetModalProps {
   config: SheetConfig | null;
   onClose: () => void;
-  onSaved: (message: string) => void;
+  onSaved: (message: string, bad?: boolean) => void;
 }
 
 type FieldValue = string | number | boolean | File | null;
@@ -95,9 +95,13 @@ export const SheetModal: React.FC<SheetModalProps> = ({ config, onClose, onSaved
         else if (f.t === 'file') parsed[f.n] = raw instanceof File ? raw : null;
         else parsed[f.n] = String(raw ?? '');
       });
-      await config.onSave(parsed);
+      const result = await config.onSave(parsed);
       onClose();
-      onSaved(/^Hapus|^Keluar/.test(submitLabel) ? 'Berhasil' : 'Berhasil disimpan');
+      if (result && typeof result === 'object' && result.message) {
+        onSaved(result.message, Boolean(result.bad));
+      } else {
+        onSaved(/^Hapus|^Keluar/.test(submitLabel) ? 'Berhasil' : 'Berhasil disimpan', false);
+      }
     } catch (err) {
       setError('Gagal: ' + (err instanceof Error ? err.message : 'Terjadi kesalahan'));
     } finally {

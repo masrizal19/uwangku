@@ -175,13 +175,20 @@ export interface SheetField {
   accept?: string;
 }
 
+export interface SheetSaveResult {
+  message?: string;
+  bad?: boolean;
+}
+
 export interface SheetConfig {
   title: string;
   intro?: string;
   fields: SheetField[];
   label?: string;
   danger?: boolean;
-  onSave: (values: Record<string, string | number | boolean | File | null>) => Promise<void>;
+  onSave: (
+    values: Record<string, string | number | boolean | File | null>,
+  ) => Promise<void | SheetSaveResult>;
 }
 
 export interface NotifItem {

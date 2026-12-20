@@ -1,6 +1,7 @@
 export const UWANG_TOKEN_KEY = 'uwang_token';
 export const UWANG_SESSION_KEY = 'uwang_session';
-export const UWANG_ACTIVE_PID_KEY = 'uwang_active';
+export const UWANG_ACTIVE_PID_KEY = 'uwang_active_project';
+export const UWANG_LEGACY_ACTIVE_PID_KEY = 'uwang_active';
 
 const RAW_BASE_URL =
   import.meta.env.VITE_API_BASE_URL || 'https://api-uwangku.mkverse.my.id/api';
@@ -51,6 +52,56 @@ export function clearUwangAuth(): void {
     localStorage.removeItem(UWANG_SESSION_KEY);
   } catch {
     // Ignore storage errors
+  }
+}
+
+function parseStoredProjectId(raw: string | null): string | null {
+  if (!raw) return null;
+  let value = raw.trim();
+  if (!value || value === 'null' || value === 'undefined') return null;
+  if (
+    (value.startsWith('"') && value.endsWith('"')) ||
+    (value.startsWith("'") && value.endsWith("'"))
+  ) {
+    try {
+      const parsed = JSON.parse(value);
+      value = parsed !== null && parsed !== undefined ? String(parsed).trim() : '';
+    } catch {
+      value = value.slice(1, -1).trim();
+    }
+  }
+  if (!value || value === 'null' || value === 'undefined') return null;
+  return value;
+}
+
+export function getActiveProjectId(): string | null {
+  try {
+    const current = parseStoredProjectId(localStorage.getItem(UWANG_ACTIVE_PID_KEY));
+    if (current) return current;
+
+    const legacy = parseStoredProjectId(localStorage.getItem(UWANG_LEGACY_ACTIVE_PID_KEY));
+    if (legacy) {
+      localStorage.setItem(UWANG_ACTIVE_PID_KEY, legacy);
+      localStorage.removeItem(UWANG_LEGACY_ACTIVE_PID_KEY);
+      return legacy;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function setActiveProjectId(id: string | null | undefined): void {
+  try {
+    const clean = parseStoredProjectId(id ?? null);
+    if (!clean) {
+      localStorage.removeItem(UWANG_ACTIVE_PID_KEY);
+    } else {
+      localStorage.setItem(UWANG_ACTIVE_PID_KEY, clean);
+    }
+    localStorage.removeItem(UWANG_LEGACY_ACTIVE_PID_KEY);
+  } catch {
+    // Ignore storage quota errors
   }
 }
 
@@ -192,11 +243,11 @@ export async function uwangRequest<T = unknown>(
   }
 
   const explicitFail = parsed !== null && parsed.ok === false;
-  if (!res.ok || explicitFail) {
+  if (!res.ok || res.status >= 400 || explicitFail) {
     const msg =
-      (parsed && typeof parsed.message === 'string' && parsed.message) ||
-      (parsed && typeof parsed.error === 'string' && parsed.error) ||
-      (rawText && !rawText.trim().startsWith('<') ? rawText.slice(0, 200) : '') ||
+      (parsed && typeof parsed.message === 'string' && parsed.message.trim()) ||
+      (parsed && typeof parsed.error === 'string' && parsed.error.trim()) ||
+      (rawText && !rawText.trim().startsWith('<') ? rawText.trim().slice(0, 240) : '') ||
       `HTTP ${res.status}`;
 
     const requiresVerification = Boolean(

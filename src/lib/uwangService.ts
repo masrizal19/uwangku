@@ -16,6 +16,7 @@ import {
   UWANG_SESSION_KEY,
   clearUwangAuth,
   resolveSafeMediaUrl,
+  setActiveProjectId,
   setUwangToken,
   uwangApiClient,
 } from './uwangApi';
@@ -40,6 +41,14 @@ function num(v: unknown, fallback = 0): number {
 
 function str(v: unknown, fallback = ''): string {
   return v === undefined || v === null ? fallback : String(v);
+}
+
+function requireProjectId(pid: string | null | undefined): string {
+  const clean = typeof pid === 'string' ? pid.trim() : '';
+  if (!clean) {
+    throw new Error('Proyek aktif belum dipilih');
+  }
+  return clean;
 }
 
 function normalizeUser(raw: unknown): User | null {
@@ -180,15 +189,28 @@ function emptyBundle(): ProjectBundle {
   return { tx: [], mats: [], mlog: [], workers: [], pays: [], reports: [] };
 }
 
-function extractBundle(raw: RawObj): ProjectBundle {
+function extractBundle(raw: RawObj, fallback?: RawObj): ProjectBundle {
   const b = (raw.bundle && typeof raw.bundle === 'object' ? raw.bundle : raw) as RawObj;
+  const fb = (
+    fallback && fallback.bundle && typeof fallback.bundle === 'object'
+      ? fallback.bundle
+      : fallback || {}
+  ) as RawObj;
   return {
-    tx: asArray<RawObj>(b.tx ?? b.transactions).map(normalizeTransaction),
-    mats: asArray<RawObj>(b.mats ?? b.materials).map(normalizeMaterial),
-    mlog: asArray<RawObj>(b.mlog ?? b.material_tx ?? b.materialLogs).map(normalizeMaterialTx),
-    workers: asArray<RawObj>(b.workers).map(normalizeWorker),
-    pays: asArray<RawObj>(b.pays ?? b.worker_payments ?? b.payments).map(normalizeWorkerPayment),
-    reports: asArray<RawObj>(b.reports ?? b.daily_reports).map(normalizeReport),
+    tx: asArray<RawObj>(b.tx ?? b.transactions ?? fb.tx ?? fb.transactions).map(
+      normalizeTransaction,
+    ),
+    mats: asArray<RawObj>(b.mats ?? b.materials ?? fb.mats ?? fb.materials).map(normalizeMaterial),
+    mlog: asArray<RawObj>(
+      b.mlog ?? b.material_tx ?? b.materialLogs ?? fb.mlog ?? fb.material_tx ?? fb.materialLogs,
+    ).map(normalizeMaterialTx),
+    workers: asArray<RawObj>(b.workers ?? fb.workers).map(normalizeWorker),
+    pays: asArray<RawObj>(
+      b.pays ?? b.worker_payments ?? b.payments ?? fb.pays ?? fb.worker_payments ?? fb.payments,
+    ).map(normalizeWorkerPayment),
+    reports: asArray<RawObj>(
+      b.reports ?? b.daily_reports ?? fb.reports ?? fb.daily_reports,
+    ).map(normalizeReport),
   };
 }
 
@@ -359,27 +381,33 @@ export const uwangService = {
 
   // ===== Sync & Daily Reports: sync.php =====
   async sync(projectId?: string | null): Promise<SyncResult> {
+    const cleanPid = projectId ? projectId.trim() : '';
     const res = await uwangApiClient.get<RawObj>('/sync.php', {
-      query: projectId ? { project_id: projectId } : undefined,
+      query: cleanPid ? { project_id: cleanPid } : undefined,
     });
     const inner = unwrap<RawObj>(res);
     const rawProjects = asArray<RawObj>(
       inner.projects ?? res.projects ?? (Array.isArray(inner) ? inner : []),
     );
     const projects = rawProjects.map(normalizeProject);
-    const rawActive = inner.active_project_id ?? inner.project_id ?? res.active_project_id ?? null;
+    const rawActive =
+      inner.active_project_id ??
+      inner.project_id ??
+      res.active_project_id ??
+      res.project_id ??
+      null;
     const activeProjectId =
-      rawActive !== null && rawActive !== undefined && rawActive !== ''
-        ? str(rawActive)
-        : projectId && projects.some((p) => p.id === projectId)
-          ? projectId
+      rawActive !== null && rawActive !== undefined && str(rawActive).trim() !== ''
+        ? str(rawActive).trim()
+        : cleanPid && projects.some((p) => p.id === cleanPid)
+          ? cleanPid
           : (projects.find((p) => p.status === 'active') || projects[0])?.id || null;
 
     const user = normalizeUser(inner.user ?? res.user ?? null);
     if (user) saveSessionUser(user);
 
     // Do NOT auto-create empty/dummy projects or records when backend returns none
-    const bundle = activeProjectId ? extractBundle(inner) : emptyBundle();
+    const bundle = activeProjectId ? extractBundle(inner, res) : emptyBundle();
 
     return {
       user,
@@ -390,16 +418,17 @@ export const uwangService = {
   },
 
   async projectBundle(pid: string): Promise<ProjectBundle> {
-    if (!pid) return emptyBundle();
+    const validPid = pid ? pid.trim() : '';
+    if (!validPid) return emptyBundle();
     try {
-      const synced = await this.sync(pid);
+      const synced = await this.sync(validPid);
       return synced.bundle;
     } catch (syncErr) {
       // Fallback ke endpoint resource individual jika sync.php hanya mengembalikan metadata
       const [txRes, matRes, wrkRes] = await Promise.all([
-        this.getTransactions(pid).catch(() => null),
-        this.getMaterials(pid).catch(() => null),
-        this.getWorkers(pid).catch(() => null),
+        this.getTransactions(validPid).catch(() => null),
+        this.getMaterials(validPid).catch(() => null),
+        this.getWorkers(validPid).catch(() => null),
       ]);
       if (!txRes && !matRes && !wrkRes) throw syncErr;
       return {
@@ -417,21 +446,24 @@ export const uwangService = {
     pid: string,
     v: { date: string; weather: string; crew: number; work: string; mats: string; issues: string; note: string },
   ) {
+    const validPid = requireProjectId(pid);
     return uwangApiClient.post(
       '/sync.php',
-      { action: 'add_report', project_id: pid, ...v },
-      { query: { action: 'add_report', project_id: pid } },
+      { action: 'add_report', project_id: validPid, ...v },
+      { query: { action: 'add_report', project_id: validPid } },
     );
   },
 
   async editReport(
     id: string,
     v: { date: string; weather: string; crew: number; work: string; mats: string; issues: string; note: string },
+    pid?: string,
   ) {
+    const validPid = pid ? pid.trim() : undefined;
     return uwangApiClient.put(
       '/sync.php',
-      { action: 'edit_report', id, ...v },
-      { query: { action: 'edit_report', id } },
+      { action: 'edit_report', id, ...(validPid ? { project_id: validPid } : {}), ...v },
+      { query: { action: 'edit_report', id, ...(validPid ? { project_id: validPid } : {}) } },
     );
   },
 
@@ -453,16 +485,44 @@ export const uwangService = {
     return list.map(normalizeProject);
   },
 
-  async addProject(v: { name: string; budget: number }): Promise<string> {
-    if (!v.name.trim()) throw new Error('Nama proyek wajib diisi');
+  async addProject(v: { name: string; budget: number }): Promise<Project> {
+    const cleanName = v.name.trim();
+    if (!cleanName) throw new Error('Nama proyek wajib diisi');
+    const budget = Number.isFinite(v.budget) ? v.budget : 0;
+
     const res = await uwangApiClient.post<RawObj>('/projects.php', {
-      name: v.name.trim(),
-      budget: v.budget || 0,
-      budget_amount: v.budget || 0,
+      name: cleanName,
+      budget,
+      budget_amount: budget,
     });
-    const inner = unwrap<RawObj>(res);
-    const project = (inner.project as RawObj | undefined) || inner;
-    return str(project?.id ?? res.id ?? '');
+
+    const dataObj =
+      res.data && typeof res.data === 'object' ? (res.data as RawObj) : null;
+    const candidate =
+      (res.project && typeof res.project === 'object' ? (res.project as RawObj) : null) ||
+      (res.item && typeof res.item === 'object' ? (res.item as RawObj) : null) ||
+      (dataObj?.project && typeof dataObj.project === 'object'
+        ? (dataObj.project as RawObj)
+        : null) ||
+      (dataObj?.item && typeof dataObj.item === 'object' ? (dataObj.item as RawObj) : null) ||
+      dataObj ||
+      (res.id !== undefined && res.id !== null && str(res.id).trim() !== '' ? res : null);
+
+    const rawId = candidate?.id ?? candidate?.project_id ?? res.id ?? res.project_id ?? '';
+    const project = normalizeProject({
+      ...(candidate || {}),
+      id: str(rawId).trim(),
+      name: candidate?.name ?? cleanName,
+      budget_amount: candidate?.budget_amount ?? candidate?.budget ?? budget,
+      status: candidate?.status ?? 'active',
+    });
+
+    if (!project.id) {
+      throw new Error('Server tidak mengembalikan ID proyek yang baru dibuat');
+    }
+
+    setActiveProjectId(project.id);
+    return project;
   },
 
   async editProject(id: string, v: { name: string; budget: number }) {
@@ -525,10 +585,11 @@ export const uwangService = {
       receipt_id?: string | null;
     },
   ) {
+    const validPid = requireProjectId(pid);
     if (!(v.amount > 0)) throw new Error('Nominal harus lebih dari 0');
     return uwangApiClient.post('/transactions.php', {
-      project_id: pid,
-      wallet_id: walletId,
+      project_id: validPid,
+      wallet_id: walletId || `w_${validPid}`,
       type,
       ...v,
     });
@@ -546,16 +607,23 @@ export const uwangService = {
       receipt_url?: string | null;
       receipt_id?: string | null;
     },
+    pid?: string,
   ) {
     if (!(v.amount > 0)) throw new Error('Nominal harus lebih dari 0');
-    return uwangApiClient.put('/transactions.php', { id, ...v }, { query: { id } });
+    const validPid = pid ? pid.trim() : undefined;
+    return uwangApiClient.put(
+      '/transactions.php',
+      { id, ...(validPid ? { project_id: validPid } : {}), ...v },
+      { query: { id, ...(validPid ? { project_id: validPid } : {}) } },
+    );
   },
 
   async delTx(pid: string, id: string) {
+    const validPid = requireProjectId(pid);
     return uwangApiClient.delete(
       '/transactions.php',
-      { id, project_id: pid },
-      { query: { id, project_id: pid } },
+      { id, project_id: validPid },
+      { query: { id, project_id: validPid } },
     );
   },
 
@@ -590,11 +658,12 @@ export const uwangService = {
       paid: boolean;
     },
   ) {
+    const validPid = requireProjectId(pid);
     if (!v.name.trim() || !(v.qty > 0)) throw new Error('Nama dan jumlah wajib diisi');
     return uwangApiClient.post(
       '/materials.php',
-      { action: 'in', project_id: pid, wallet_id: walletId, ...v },
-      { query: { action: 'in', project_id: pid } },
+      { action: 'in', project_id: validPid, wallet_id: walletId || `w_${validPid}`, ...v },
+      { query: { action: 'in', project_id: validPid } },
     );
   },
 
@@ -603,20 +672,27 @@ export const uwangService = {
     type: 'out' | 'used',
     v: { material_id: string; qty: number; purpose: string; user: string; date: string; note: string },
   ) {
+    const validPid = requireProjectId(pid);
     if (!(v.qty > 0)) throw new Error('Jumlah harus lebih dari 0');
     return uwangApiClient.post(
       '/materials.php',
-      { action: 'out', project_id: pid, type, ...v },
-      { query: { action: 'out', project_id: pid } },
+      { action: 'out', project_id: validPid, type, ...v },
+      { query: { action: 'out', project_id: validPid } },
     );
   },
 
   async editMat(
     id: string,
     v: { name: string; category: string; unit: string; stock: number; minimum_stock: number },
+    pid?: string,
   ) {
     if (!v.name.trim() || !v.unit.trim()) throw new Error('Nama dan satuan wajib diisi');
-    return uwangApiClient.put('/materials.php', { id, ...v }, { query: { id } });
+    const validPid = pid ? pid.trim() : undefined;
+    return uwangApiClient.put(
+      '/materials.php',
+      { id, ...(validPid ? { project_id: validPid } : {}), ...v },
+      { query: { id, ...(validPid ? { project_id: validPid } : {}) } },
+    );
   },
 
   async delMat(id: string) {
@@ -626,12 +702,14 @@ export const uwangService = {
   async editLog(
     id: string,
     v: { qty: number; price?: number; party: string; date: string; note: string },
+    pid?: string,
   ) {
     if (!(v.qty > 0)) throw new Error('Jumlah harus lebih dari 0');
+    const validPid = pid ? pid.trim() : undefined;
     return uwangApiClient.put(
       '/materials.php',
-      { action: 'update_log', id, log_id: id, ...v },
-      { query: { action: 'update_log', log_id: id } },
+      { action: 'update_log', id, log_id: id, ...(validPid ? { project_id: validPid } : {}), ...v },
+      { query: { action: 'update_log', log_id: id, ...(validPid ? { project_id: validPid } : {}) } },
     );
   },
 
@@ -660,13 +738,19 @@ export const uwangService = {
   },
 
   async addWorker(pid: string, v: { name: string; role: string; wage: number }) {
+    const validPid = requireProjectId(pid);
     if (!v.name.trim()) throw new Error('Nama wajib diisi');
-    return uwangApiClient.post('/workers.php', { project_id: pid, ...v });
+    return uwangApiClient.post('/workers.php', { project_id: validPid, ...v });
   },
 
-  async editWorker(id: string, v: { name: string; role: string; wage: number }) {
+  async editWorker(id: string, v: { name: string; role: string; wage: number }, pid?: string) {
     if (!v.name.trim()) throw new Error('Nama wajib diisi');
-    return uwangApiClient.put('/workers.php', { id, ...v }, { query: { id } });
+    const validPid = pid ? pid.trim() : undefined;
+    return uwangApiClient.put(
+      '/workers.php',
+      { id, ...(validPid ? { project_id: validPid } : {}), ...v },
+      { query: { id, ...(validPid ? { project_id: validPid } : {}) } },
+    );
   },
 
   async delWorker(id: string) {
@@ -678,23 +762,26 @@ export const uwangService = {
     walletId: string,
     v: { worker_id: string; amount: number; method: string; date: string; time: string },
   ) {
+    const validPid = requireProjectId(pid);
     if (!(v.amount > 0)) throw new Error('Nominal harus lebih dari 0');
     return uwangApiClient.post(
       '/workers.php',
-      { action: 'pay', project_id: pid, wallet_id: walletId, ...v },
-      { query: { action: 'pay', project_id: pid } },
+      { action: 'pay', project_id: validPid, wallet_id: walletId || `w_${validPid}`, ...v },
+      { query: { action: 'pay', project_id: validPid } },
     );
   },
 
   async editPay(
     id: string,
     v: { worker_id: string; amount: number; method: string; date: string; time: string },
+    pid?: string,
   ) {
     if (!(v.amount > 0)) throw new Error('Nominal harus lebih dari 0');
+    const validPid = pid ? pid.trim() : undefined;
     return uwangApiClient.put(
       '/workers.php',
-      { action: 'update_payment', id, payment_id: id, ...v },
-      { query: { action: 'update_payment', payment_id: id } },
+      { action: 'update_payment', id, payment_id: id, ...(validPid ? { project_id: validPid } : {}), ...v },
+      { query: { action: 'update_payment', payment_id: id, ...(validPid ? { project_id: validPid } : {}) } },
     );
   },
 
