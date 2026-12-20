@@ -809,10 +809,20 @@ export default function App() {
             showToast('Data tidak ditemukan', true);
             return;
           }
+          const editWorkerOpts =
+            p.worker_id && !workerOpts.some((o) => o.value === p.worker_id)
+              ? [
+                  {
+                    value: p.worker_id,
+                    label: p.worker_name || p.note || `Tukang (${p.worker_id})`,
+                  },
+                  ...workerOpts,
+                ]
+              : workerOpts;
           setSheetConfig({
             title: 'Edit Pembayaran Upah',
             fields: [
-              sel('worker_id', 'Pekerja', workerOpts, p.worker_id),
+              sel('worker_id', 'Pekerja', editWorkerOpts, p.worker_id),
               num('amount', 'Nominal dibayar', p.amount),
               sel('method', 'Metode bayar', PAYMENT_METHODS, p.method),
               dateField(p.date),

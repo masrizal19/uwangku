@@ -28,6 +28,11 @@ export const weekKey = (): string => {
   return ymd(d);
 };
 
+export const isWageCategory = (category: string | null | undefined): boolean => {
+  const normalized = String(category || '').trim().toLowerCase();
+  return normalized === 'upah tukang' || normalized === 'upah_tukang';
+};
+
 export const storage = {
   get<T>(key: string): T | null {
     try {

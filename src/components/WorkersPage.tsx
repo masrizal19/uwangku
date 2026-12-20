@@ -32,7 +32,10 @@ export const WorkersPage: React.FC<WorkersPageProps> = ({
   const selectAllRef = useRef<HTMLInputElement | null>(null);
 
   const sortedPays = useMemo(
-    () => [...pays].sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time)),
+    () =>
+      [...pays].sort((a, b) =>
+        `${b.date || ''} ${b.time || ''}`.localeCompare(`${a.date || ''} ${a.time || ''}`),
+      ),
     [pays],
   );
 
@@ -221,7 +224,9 @@ export const WorkersPage: React.FC<WorkersPageProps> = ({
         {sortedPays.length > 0 ? (
           sortedPays.map((p) => {
             const w = workers.find((x) => x.id === p.worker_id);
-            const name = w ? w.name : '-';
+            const name = (w?.name || p.worker_name || p.note || 'Tukang / Pekerja').trim();
+            const noteText =
+              p.note && p.note.trim() && p.note.trim() !== name ? ` · ${p.note.trim()}` : '';
             return (
               <div key={p.id} className="uwang-li">
                 <input
@@ -245,7 +250,8 @@ export const WorkersPage: React.FC<WorkersPageProps> = ({
                   <b style={{ fontWeight: 500 }}>{name}</b>
                   <br />
                   <small>
-                    {p.date} {p.time} · {p.method}
+                    {p.date || '-'} {p.time || ''} · {p.method}
+                    {noteText}
                   </small>
                 </div>
                 <span className="uwang-amt exp">-{rp(p.amount)}</span>
@@ -265,7 +271,7 @@ export const WorkersPage: React.FC<WorkersPageProps> = ({
                   aria-label="Hapus"
                   disabled={busy}
                   onPointerDown={spawnRipple}
-                  onClick={() => onDeletePay(p, w ? w.name : '')}
+                  onClick={() => onDeletePay(p, w?.name || p.worker_name || '')}
                 >
                   <Icon name="trash" size={15} />
                 </button>

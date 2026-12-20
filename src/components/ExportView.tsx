@@ -8,7 +8,7 @@ import {
   Worker,
   WorkerPayment,
 } from '../types';
-import { rp, spawnRipple } from '../lib/store';
+import { isWageCategory, rp, spawnRipple } from '../lib/store';
 import { uwangService } from '../lib/uwangService';
 import { C, Icon } from './Icons';
 
@@ -422,12 +422,12 @@ export const ExportView: React.FC<ExportViewProps> = ({
             <h3 className="uwang-sec">Riwayat Transaksi ({sortedTx.length})</h3>
             {sortedTx.length > 0 ? (
               sortedTx.map((t) => {
-                const color = t.type === 'income' ? C.g : t.category === 'Upah Tukang' ? C.b : C.r;
+                const color = t.type === 'income' ? C.g : isWageCategory(t.category) ? C.b : C.r;
                 return (
                   <div key={t.id} className="uwang-li">
                     <span className="uwang-sq" style={{ background: `${color}22` }}>
                       <Icon
-                        name={t.type === 'income' ? 'down' : t.category === 'Upah Tukang' ? 'users' : 'up'}
+                        name={t.type === 'income' ? 'down' : isWageCategory(t.category) ? 'users' : 'up'}
                         color={color}
                         size={18}
                       />

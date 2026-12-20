@@ -7,7 +7,7 @@ import {
   Transaction,
   WorkerPayment,
 } from '../types';
-import { rp, spawnRipple } from '../lib/store';
+import { isWageCategory, rp, spawnRipple } from '../lib/store';
 import { resolveSafeMediaUrl } from '../lib/uwangApi';
 import { uwangService } from '../lib/uwangService';
 import { EmptyProjectCard } from './EmptyProjectCard';
@@ -62,10 +62,15 @@ export const FinancePage: React.FC<FinancePageProps> = ({
       [...tx]
         .filter(
           (t) =>
-            (filter === 'all' || (filter === 'wage' ? t.category === 'Upah Tukang' : t.type === filter)) &&
+            (filter === 'all' ||
+              (filter === 'wage' ? isWageCategory(t.category) : t.type === filter)) &&
             (!q || `${t.category} ${t.party} ${t.note}`.toLowerCase().includes(q)),
         )
-        .sort((a, b) => b.display_order - a.display_order),
+        .sort((a, b) => {
+          const orderDiff = (b.display_order || 0) - (a.display_order || 0);
+          if (orderDiff !== 0) return orderDiff;
+          return `${b.date || ''} ${b.time || ''}`.localeCompare(`${a.date || ''} ${a.time || ''}`);
+        }),
     [tx, filter, q],
   );
 
@@ -261,7 +266,7 @@ export const FinancePage: React.FC<FinancePageProps> = ({
       <div className="uwang-card" style={{ ['--i' as string]: 1 }}>
         {filtered.length > 0 ? (
           filtered.map((t) => {
-            const color = t.type === 'income' ? C.g : t.category === 'Upah Tukang' ? C.b : C.r;
+            const color = t.type === 'income' ? C.g : isWageCategory(t.category) ? C.b : C.r;
             const linkedPay = pays.find((p) => p.id === t.reference_id);
             const hasReceipt = Boolean(t.receipt_url || t.receipt_id);
             const isChecked = selectedIds.has(t.id);
@@ -283,7 +288,7 @@ export const FinancePage: React.FC<FinancePageProps> = ({
                 />
                 <span className="uwang-sq" style={{ background: `${color}22` }}>
                   <Icon
-                    name={t.type === 'income' ? 'down' : t.category === 'Upah Tukang' ? 'users' : 'up'}
+                    name={t.type === 'income' ? 'down' : isWageCategory(t.category) ? 'users' : 'up'}
                     color={color}
                     size={18}
                   />

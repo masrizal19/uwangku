@@ -151,10 +151,15 @@ function normalizeWorker(raw: RawObj): Worker {
 }
 
 function normalizeWorkerPayment(raw: RawObj): WorkerPayment {
+  const workerObj = raw.worker && typeof raw.worker === 'object' ? (raw.worker as RawObj) : null;
+  const workerName = str(raw.worker_name ?? raw.name ?? workerObj?.name ?? '');
+  const note = str(raw.note ?? raw.description ?? '');
   return {
     id: str(raw.id),
     project_id: str(raw.project_id ?? ''),
     worker_id: str(raw.worker_id ?? ''),
+    ...(workerName ? { worker_name: workerName } : {}),
+    ...(note ? { note } : {}),
     amount: num(raw.amount ?? 0),
     method: str(raw.method ?? 'Tunai'),
     date: str(raw.date ?? ''),

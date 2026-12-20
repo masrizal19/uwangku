@@ -82,6 +82,8 @@ export interface WorkerPayment {
   id: string;
   project_id: string;
   worker_id: string;
+  worker_name?: string;
+  note?: string;
   amount: number;
   method: string;
   date: string;
