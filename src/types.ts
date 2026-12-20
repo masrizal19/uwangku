@@ -170,6 +170,7 @@ export interface WalletSummary {
   operational_allocated: number;
   wage_allocated: number;
   unallocated_income: number;
+  cash_balance: number;
   operational_balance: number;
   wage_balance: number;
   remaining_balance: number;

@@ -71,7 +71,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   const opsExp = ws.operational_expense;
   const wageExp = ws.wage_expense;
   const totalExp = opsExp + wageExp;
-  const bal = inc - totalExp;
+  const bal = ws.remaining_balance;
   const pct = project && project.budget_amount > 0 ? (totalExp / project.budget_amount) * 100 : 0;
 
   useEffect(() => {
@@ -137,7 +137,16 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
       bucketLabel: 'Saldo Upah Tukang',
       bucketBalance: ws.wage_balance,
     },
-    { i: 4, icon: 'cal', color: C.y, label: <>Sisa<br />Saldo</>, key: 'bal', value: bal },
+    {
+      i: 4,
+      icon: 'cal',
+      color: C.y,
+      label: <>Sisa<br />Saldo</>,
+      key: 'bal',
+      value: bal,
+      bucketLabel: 'Kas Belum Dialokasi',
+      bucketBalance: ws.cash_balance,
+    },
     { i: 5, icon: 'chart', color: C.g, label: <>Progress<br />Budget</>, key: 'pct', value: pct, isPct: true },
   ];
 
@@ -233,7 +242,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               <AnimatedAmount value={st.value} cacheKey={`${project.id}_${st.key}`} />
             )}
 
-            {st.bucket && (
+            {(st.bucket || st.bucketLabel) && (
               <div className="uwang-st-meta">
                 <span
                   className={`uwang-badge ${
@@ -246,14 +255,16 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 >
                   {st.bucketLabel}: {rp(st.bucketBalance ?? 0)}
                 </span>
-                <button
-                  type="button"
-                  className={`uwang-st-alloc ${st.bucket === 'wage' ? 'wage' : ''}`}
-                  onPointerDown={spawnRipple}
-                  onClick={() => onAllocate(st.bucket!)}
-                >
-                  + Ambil dari Dana Masuk
-                </button>
+                {st.bucket && (
+                  <button
+                    type="button"
+                    className={`uwang-st-alloc ${st.bucket === 'wage' ? 'wage' : ''}`}
+                    onPointerDown={spawnRipple}
+                    onClick={() => onAllocate(st.bucket!)}
+                  >
+                    + Ambil dari Dana Masuk
+                  </button>
+                )}
               </div>
             )}
           </div>

@@ -1133,7 +1133,7 @@ export default function App() {
               : computeWalletSummaryFromTx(activeProject?.id || '', bundle.tx);
           setSheetConfig({
             title: 'Ambil dari Dana Masuk',
-            intro: `Dana Masuk belum dialokasikan: ${rp(cur.unallocated_income)} · Saldo Operasional: ${rp(cur.operational_balance)} · Saldo Upah Tukang: ${rp(cur.wage_balance)}`,
+            intro: `Kas Belum Dialokasi: ${rp(cur.cash_balance)} · Saldo Operasional: ${rp(cur.operational_balance)} · Saldo Upah Tukang: ${rp(cur.wage_balance)}`,
             label: 'Simpan Alokasi',
             fields: [
               sel(

@@ -208,7 +208,7 @@ export const FinancePage: React.FC<FinancePageProps> = ({
       ? walletSummary
       : computeWalletSummaryFromTx(project.id, tx);
   const totalExp = ws.operational_expense + ws.wage_expense;
-  const remainingBalance = ws.total_income - totalExp;
+  const remainingBalance = ws.remaining_balance;
   const budgetPct = project.budget_amount > 0 ? (totalExp / project.budget_amount) * 100 : 0;
 
   return (
@@ -224,6 +224,13 @@ export const FinancePage: React.FC<FinancePageProps> = ({
         <div className="uwang-card uwang-st" style={{ ['--i' as string]: 1 }}>
           <div className="t2">
             <Icon name="cal" color={C.y} size={28} strokeWidth={1.7} />
+            <span
+              className={`uwang-badge ${
+                ws.cash_balance < 0 ? 'bad' : ws.cash_balance > 0 ? 'ok' : 'warn'
+              }`}
+            >
+              Kas: {rp(ws.cash_balance)}
+            </span>
           </div>
           <p>Sisa Saldo</p>
           <b className="tabular-nums" style={{ color: remainingBalance < 0 ? C.r : undefined }}>

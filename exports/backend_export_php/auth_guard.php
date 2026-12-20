@@ -485,35 +485,76 @@ function export_compute_wallet_summary(
     bool $ensureTable = true
 ): array
 {
-    $txStmt = $pdo->prepare(
-        'SELECT `type`, `category`, `amount`
-         FROM uwang_transactions
-         WHERE project_id = :pid AND user_id = :uid'
-    );
-    $txStmt->execute([':pid' => $projectId, ':uid' => $userId]);
-    $rows = $txStmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
-
     $totalIncome = 0.0;
     $operationalExpense = 0.0;
     $wageExpense = 0.0;
+    $operationalAllocated = 0.0;
+    $wageAllocated = 0.0;
+    $operationalBalance = null;
+    $wageBalance = null;
+    $cashBalance = null;
+    $remainingBalance = null;
+    $usedView = false;
 
-    foreach ($rows as $row) {
-        $amt = (float)($row['amount'] ?? 0);
-        $type = strtolower(trim((string)($row['type'] ?? 'expense')));
-        if ($type === 'income') {
-            $totalIncome += $amt;
-        } else {
-            $canon = export_canonical_category((string)($row['category'] ?? ''), $type);
-            if ($canon === 'wage') {
-                $wageExpense += $amt;
+    // Utamakan view v_uwang_project_summary (selaras dengan uwang_wallet_allocations & idx_tx_proj_type_bucket)
+    try {
+        $viewStmt = $pdo->prepare(
+            'SELECT * FROM v_uwang_project_summary WHERE project_id = :pid LIMIT 1'
+        );
+        $viewStmt->execute([':pid' => $projectId]);
+        $v = $viewStmt->fetch(PDO::FETCH_ASSOC);
+        if ($v && (!isset($v['user_id']) || (string)$v['user_id'] === $userId)) {
+            $totalIncome = (float)($v['total_income'] ?? 0);
+            $operationalExpense = (float)($v['operational_expense'] ?? ($v['ops_expense'] ?? 0));
+            $wageExpense = (float)($v['wage_expense'] ?? ($v['labor_expense'] ?? 0));
+            $operationalAllocated = (float)($v['operational_allocated'] ?? ($v['ops_allocated'] ?? 0));
+            $wageAllocated = (float)($v['wage_allocated'] ?? 0);
+            if (isset($v['operational_balance'])) {
+                $operationalBalance = (float)$v['operational_balance'];
+            }
+            if (isset($v['wage_balance'])) {
+                $wageBalance = (float)$v['wage_balance'];
+            }
+            if (isset($v['cash_balance'])) {
+                $cashBalance = (float)$v['cash_balance'];
+            } elseif (isset($v['unallocated_income'])) {
+                $cashBalance = (float)$v['unallocated_income'];
+            }
+            if (isset($v['remaining_balance'])) {
+                $remainingBalance = (float)$v['remaining_balance'];
+            }
+            $usedView = true;
+        }
+    } catch (Throwable $e) {
+        // Fallback ke query langsung jika view belum ada atau berbeda struktur
+        $usedView = false;
+    }
+
+    if (!$usedView) {
+        $txStmt = $pdo->prepare(
+            'SELECT `type`, `category`, `amount`
+             FROM uwang_transactions
+             WHERE project_id = :pid AND user_id = :uid'
+        );
+        $txStmt->execute([':pid' => $projectId, ':uid' => $userId]);
+        $rows = $txStmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+
+        foreach ($rows as $row) {
+            $amt = (float)($row['amount'] ?? 0);
+            $type = strtolower(trim((string)($row['type'] ?? 'expense')));
+            if ($type === 'income') {
+                $totalIncome += $amt;
             } else {
-                $operationalExpense += $amt;
+                $canon = export_canonical_category((string)($row['category'] ?? ''), $type);
+                if ($canon === 'wage') {
+                    $wageExpense += $amt;
+                } else {
+                    $operationalExpense += $amt;
+                }
             }
         }
     }
 
-    $operationalAllocated = 0.0;
-    $wageAllocated = 0.0;
     $allocations = [];
 
     try {
@@ -529,15 +570,22 @@ function export_compute_wallet_summary(
         $allocStmt->execute([':pid' => $projectId, ':uid' => $userId]);
         $allocRows = $allocStmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
 
+        if (!$usedView) {
+            $operationalAllocated = 0.0;
+            $wageAllocated = 0.0;
+        }
+
         foreach ($allocRows as $a) {
             $bucket = strtolower(trim((string)($a['target_bucket'] ?? 'operational'))) === 'wage'
                 ? 'wage'
                 : 'operational';
             $amt = (float)($a['amount'] ?? 0);
-            if ($bucket === 'wage') {
-                $wageAllocated += $amt;
-            } else {
-                $operationalAllocated += $amt;
+            if (!$usedView) {
+                if ($bucket === 'wage') {
+                    $wageAllocated += $amt;
+                } else {
+                    $operationalAllocated += $amt;
+                }
             }
             if ($includeAllocations && count($allocations) < 50) {
                 $allocations[] = [
@@ -556,8 +604,10 @@ function export_compute_wallet_summary(
     }
 
     $totalExpense = $operationalExpense + $wageExpense;
-    $remainingBalance = $totalIncome - $totalExpense;
-    $unallocatedIncome = $totalIncome - ($operationalAllocated + $wageAllocated);
+    $remainingBalance = $remainingBalance !== null ? $remainingBalance : ($totalIncome - $totalExpense);
+    $unallocatedIncome = $cashBalance !== null ? $cashBalance : ($totalIncome - ($operationalAllocated + $wageAllocated));
+    $operationalBalance = $operationalBalance !== null ? $operationalBalance : ($operationalAllocated - $operationalExpense);
+    $wageBalance = $wageBalance !== null ? $wageBalance : ($wageAllocated - $wageExpense);
 
     return [
         'project_id' => $projectId,
@@ -568,8 +618,9 @@ function export_compute_wallet_summary(
         'operational_allocated' => $operationalAllocated,
         'wage_allocated' => $wageAllocated,
         'unallocated_income' => $unallocatedIncome,
-        'operational_balance' => $operationalAllocated - $operationalExpense,
-        'wage_balance' => $wageAllocated - $wageExpense,
+        'cash_balance' => $unallocatedIncome,
+        'operational_balance' => $operationalBalance,
+        'wage_balance' => $wageBalance,
         'remaining_balance' => $remainingBalance,
         'allocations' => $allocations,
     ];

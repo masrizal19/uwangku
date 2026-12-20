@@ -58,6 +58,7 @@ export function computeWalletSummaryFromTx(
 
   const total_expense = operational_expense + wage_expense;
   const remaining_balance = total_income - total_expense;
+  const unallocated_income = total_income - (operational_allocated + wage_allocated);
 
   return {
     project_id: projectId,
@@ -67,7 +68,8 @@ export function computeWalletSummaryFromTx(
     wage_expense,
     operational_allocated,
     wage_allocated,
-    unallocated_income: total_income - (operational_allocated + wage_allocated),
+    unallocated_income,
+    cash_balance: unallocated_income,
     operational_balance: operational_allocated - operational_expense,
     wage_balance: wage_allocated - wage_expense,
     remaining_balance,
@@ -77,7 +79,8 @@ export function computeWalletSummaryFromTx(
 }
 
 /**
- * Normalisasi response dari GET /api/export/wallet_summary.php?project_id=<PROJECT_ID>.
+ * Normalisasi response dari GET /api/export/wallet_summary.php?project_id=<PROJECT_ID>
+ * (yang membaca view v_uwang_project_summary / uwang_wallet_allocations).
  * Memastikan sisa saldo selalu konsisten: remaining_balance = total_income - (operational_expense + wage_expense).
  */
 export function normalizeWalletSummaryResponse(
@@ -115,10 +118,17 @@ export function normalizeWalletSummaryResponse(
     inner.wage_balance !== undefined
       ? toNum(inner.wage_balance, wage_allocated - wage_expense)
       : wage_allocated - wage_expense;
+  const computedUnallocated = total_income - (operational_allocated + wage_allocated);
+  const cash_balance =
+    inner.cash_balance !== undefined
+      ? toNum(inner.cash_balance, computedUnallocated)
+      : inner.unallocated_income !== undefined
+        ? toNum(inner.unallocated_income, computedUnallocated)
+        : computedUnallocated;
   const unallocated_income =
     inner.unallocated_income !== undefined
-      ? toNum(inner.unallocated_income, total_income - (operational_allocated + wage_allocated))
-      : total_income - (operational_allocated + wage_allocated);
+      ? toNum(inner.unallocated_income, cash_balance)
+      : cash_balance;
 
   return {
     project_id: String(inner.project_id ?? projectId),
@@ -129,6 +139,7 @@ export function normalizeWalletSummaryResponse(
     operational_allocated,
     wage_allocated,
     unallocated_income,
+    cash_balance,
     operational_balance,
     wage_balance,
     remaining_balance,
