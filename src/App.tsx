@@ -543,6 +543,13 @@ export default function App() {
         r: true,
         v,
       });
+      const money = (n: string, l: string, v?: number, r = true): SheetField => ({
+        n,
+        l,
+        t: 'currency',
+        r,
+        v,
+      });
       const txt = (n: string, l: string, r?: boolean, v?: string): SheetField => ({
         n,
         l,
@@ -604,7 +611,7 @@ export default function App() {
           setSheetConfig({
             title: 'Dana Masuk',
             fields: [
-              num('amount', 'Nominal (Rp)'),
+              money('amount', 'Nominal (Rp)'),
               sel('category', 'Kategori', ['Termin', 'DP', 'Modal Awal', 'Lainnya']),
               txt('party', 'Sumber dana'),
               sel('method', 'Metode bayar', PAYMENT_METHODS),
@@ -645,7 +652,7 @@ export default function App() {
           setSheetConfig({
             title: 'Pengeluaran',
             fields: [
-              num('amount', 'Nominal (Rp)'),
+              money('amount', 'Nominal (Rp)'),
               sel('category', 'Kategori', [
                 'Operasional',
                 'Transport',
@@ -696,7 +703,7 @@ export default function App() {
               txt('category', 'Kategori'),
               num('qty', 'Jumlah'),
               txt('unit', 'Satuan', true),
-              { n: 'price', l: 'Harga satuan', t: 'number' },
+              money('price', 'Harga satuan', undefined, false),
               txt('supplier', 'Supplier'),
               dateField(),
               area(),
@@ -752,7 +759,7 @@ export default function App() {
             title: 'Bayar Upah Tukang',
             fields: [
               sel('worker_id', 'Pekerja', workerOpts, arg),
-              num('amount', 'Nominal dibayar', remaining),
+              money('amount', 'Nominal dibayar', remaining),
               sel('method', 'Metode bayar', PAYMENT_METHODS),
               dateField(),
               { n: 'time', l: 'Jam', t: 'time', v: nowTime(), r: true },
@@ -802,7 +809,7 @@ export default function App() {
             fields: [
               txt('name', 'Nama', true),
               txt('role', 'Posisi'),
-              { n: 'wage', l: 'Upah per minggu (Rp)', t: 'number' },
+              money('wage', 'Upah per minggu (Rp)', undefined, false),
             ],
             onSave: wrap((v, validPid) =>
               uwangService.addWorker(validPid, {
@@ -819,7 +826,7 @@ export default function App() {
             title: 'Buat Proyek Baru',
             fields: [
               txt('name', 'Nama proyek', true),
-              { n: 'budget', l: 'Budget (Rp)', t: 'number' },
+              money('budget', 'Budget (Rp)', undefined, false),
               { n: 'start_date', l: 'Tanggal mulai', t: 'date' },
               { n: 'end_date', l: 'Target selesai', t: 'date' },
               area('description', 'Deskripsi / Lokasi proyek'),
@@ -867,7 +874,7 @@ export default function App() {
           setSheetConfig({
             title: inc ? 'Edit Dana Masuk' : 'Edit Pengeluaran',
             fields: [
-              num('amount', 'Nominal (Rp)', t.amount),
+              money('amount', 'Nominal (Rp)', t.amount),
               sel('category', 'Kategori', cats, t.category),
               txt('party', inc ? 'Sumber dana' : 'Penerima', false, t.party),
               sel('method', 'Metode bayar', PAYMENT_METHODS, t.method),
@@ -939,7 +946,7 @@ export default function App() {
             title: 'Edit Pembayaran Upah',
             fields: [
               sel('worker_id', 'Pekerja', editWorkerOpts, p.worker_id),
-              num('amount', 'Nominal dibayar', p.amount),
+              money('amount', 'Nominal dibayar', p.amount),
               sel('method', 'Metode bayar', PAYMENT_METHODS, p.method),
               dateField(p.date),
               { n: 'time', l: 'Jam', t: 'time', v: p.time, r: true },
@@ -972,7 +979,7 @@ export default function App() {
             title: `Edit ${MATERIAL_TYPE_LABELS[l.type]} · ${l.name}`,
             fields: [
               num('qty', `Jumlah (${l.unit})`, l.qty),
-              ...(isIn ? [{ n: 'price', l: 'Harga satuan', t: 'number' as const, v: l.price || 0 }] : []),
+              ...(isIn ? [money('price', 'Harga satuan', l.price || 0, false)] : []),
               txt('party', isIn ? 'Supplier' : 'Pemakai / tukang', false, l.party || ''),
               dateField(l.date),
               area('note', 'Keterangan', l.note || ''),
@@ -1037,7 +1044,7 @@ export default function App() {
             fields: [
               txt('name', 'Nama', true, w.name),
               txt('role', 'Posisi', false, w.role || ''),
-              { n: 'wage', l: 'Upah per minggu (Rp)', t: 'number', v: w.wage },
+              money('wage', 'Upah per minggu (Rp)', w.wage, false),
             ],
             onSave: wrap((v, validPid) =>
               uwangService.editWorker(
@@ -1100,7 +1107,7 @@ export default function App() {
             title: 'Edit Proyek',
             fields: [
               txt('name', 'Nama proyek', true, p.name),
-              { n: 'budget', l: 'Budget (Rp)', t: 'number', v: p.budget_amount },
+              money('budget', 'Budget (Rp)', p.budget_amount, false),
               { n: 'start_date', l: 'Tanggal mulai', t: 'date', v: p.start_date || '' },
               { n: 'end_date', l: 'Target selesai', t: 'date', v: p.end_date || '' },
               area('description', 'Deskripsi / Lokasi proyek', p.description || ''),
@@ -1138,7 +1145,7 @@ export default function App() {
                 ],
                 defaultBucket,
               ),
-              num('amount', 'Nominal Alokasi (Rp)'),
+              money('amount', 'Nominal Alokasi (Rp)'),
               dateField(),
               area('note', 'Catatan alokasi (opsional)'),
             ],

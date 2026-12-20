@@ -231,7 +231,7 @@ export interface FieldOption {
 export interface SheetField {
   n: string;
   l: string;
-  t?: 'text' | 'number' | 'select' | 'date' | 'time' | 'textarea' | 'checkbox' | 'email' | 'file';
+  t?: 'text' | 'number' | 'currency' | 'select' | 'date' | 'time' | 'textarea' | 'checkbox' | 'email' | 'file';
   r?: boolean;
   v?: string | number | boolean;
   o?: (string | FieldOption)[];

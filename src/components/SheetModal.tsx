@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { SheetConfig, User } from '../types';
 import { spawnRipple } from '../lib/store';
+import { formatRupiahInput, parseCurrencyDigits } from '../lib/currency';
 import { resolveSafeMediaUrl } from '../lib/uwangApi';
+import { CurrencyField } from './CurrencyField';
 import { C, Icon } from './Icons';
 
 interface SheetModalProps {
@@ -35,6 +37,8 @@ export const SheetModal: React.FC<SheetModalProps> = ({ config, onClose, onSaved
         const first = f.o?.[0];
         const firstVal = first ? (typeof first === 'string' ? first : first.value) : '';
         init[f.n] = f.v !== undefined && f.v !== null ? String(f.v) : firstVal;
+      } else if (f.t === 'currency') {
+        init[f.n] = formatRupiahInput(f.v !== undefined && f.v !== null ? (f.v as string | number) : '');
       } else if (f.t === 'number') {
         init[f.n] = f.v !== undefined && f.v !== null ? String(f.v) : '';
       } else {
@@ -82,20 +86,30 @@ export const SheetModal: React.FC<SheetModalProps> = ({ config, onClose, onSaved
     });
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const submitValues = async (nextValues: Record<string, FieldValue>) => {
     if (saving) return;
     setSaving(true);
     setError('');
     try {
       const parsed: Record<string, FieldValue> = {};
-      config.fields.forEach((f) => {
-        const raw = values[f.n];
-        if (f.t === 'checkbox') parsed[f.n] = Boolean(raw);
-        else if (f.t === 'number') parsed[f.n] = Number(raw || 0);
-        else if (f.t === 'file') parsed[f.n] = raw instanceof File ? raw : null;
-        else parsed[f.n] = String(raw ?? '');
-      });
+      for (const f of config.fields) {
+        const raw = nextValues[f.n];
+        if (f.t === 'checkbox') {
+          parsed[f.n] = Boolean(raw);
+        } else if (f.t === 'currency') {
+          const numVal = parseCurrencyDigits(raw as string | number | null | undefined);
+          if (f.r && numVal <= 0) {
+            throw new Error(`${f.l} harus lebih dari 0`);
+          }
+          parsed[f.n] = numVal;
+        } else if (f.t === 'number') {
+          parsed[f.n] = Number(raw || 0);
+        } else if (f.t === 'file') {
+          parsed[f.n] = raw instanceof File ? raw : null;
+        } else {
+          parsed[f.n] = String(raw ?? '');
+        }
+      }
       const result = await config.onSave(parsed);
       onClose();
       if (result && typeof result === 'object' && result.message) {
@@ -110,6 +124,11 @@ export const SheetModal: React.FC<SheetModalProps> = ({ config, onClose, onSaved
     }
   };
 
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await submitValues(values);
+  };
+
   return (
     <div className="uwang-sheet" role="dialog" aria-modal="true" aria-label={config.title}>
       <div className="uwang-bd" onClick={onClose} />
@@ -120,7 +139,11 @@ export const SheetModal: React.FC<SheetModalProps> = ({ config, onClose, onSaved
         <div className="uwang-flds">
           {config.fields.map((f) => {
             const cls = `uwang-f ${
-              f.t === 'checkbox' ? 'ck' : f.t === 'textarea' || f.t === 'file' ? 'w' : ''
+              f.t === 'checkbox'
+                ? 'ck'
+                : f.t === 'textarea' || f.t === 'file' || f.t === 'currency'
+                  ? 'w'
+                  : ''
             }`;
             if (f.t === 'checkbox') {
               return (
@@ -165,6 +188,24 @@ export const SheetModal: React.FC<SheetModalProps> = ({ config, onClose, onSaved
                       />
                     </div>
                   )}
+                </div>
+              );
+            }
+            if (f.t === 'currency') {
+              return (
+                <div key={f.n} className={cls}>
+                  <span>{f.l}</span>
+                  <CurrencyField
+                    label={f.l}
+                    value={String(values[f.n] ?? '')}
+                    required={f.r}
+                    onChange={(formatted) => setValues((prev) => ({ ...prev, [f.n]: formatted }))}
+                    onApplyAndSave={(numericVal) => {
+                      const nextVals = { ...values, [f.n]: formatRupiahInput(numericVal) };
+                      setValues(nextVals);
+                      void submitValues(nextVals);
+                    }}
+                  />
                 </div>
               );
             }
