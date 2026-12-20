@@ -1,10 +1,7 @@
-import type { Project } from '../types';
-
 export const UWANG_TOKEN_KEY = 'uwang_token';
 export const UWANG_SESSION_KEY = 'uwang_session';
 export const UWANG_ACTIVE_PID_KEY = 'uwang_active_project';
 export const UWANG_LEGACY_ACTIVE_PID_KEY = 'uwang_active';
-export const UWANG_PROJECTS_CACHE_KEY = 'uwang_projects_cache';
 
 const RAW_BASE_URL =
   import.meta.env.VITE_API_BASE_URL || 'https://api-uwangku.mkverse.my.id/api';
@@ -34,7 +31,6 @@ export const NOTIFICATIONS_API_URL = `${API_BASE_URL}/notifications.php`;
 
 export class UwangApiError extends Error {
   status: number;
-  endpoint?: string;
   code?: string;
   requiresVerification?: boolean;
   email?: string;
@@ -42,73 +38,14 @@ export class UwangApiError extends Error {
   constructor(
     message: string,
     status = 500,
-    extra?: { endpoint?: string; code?: string; requiresVerification?: boolean; email?: string },
+    extra?: { code?: string; requiresVerification?: boolean; email?: string },
   ) {
     super(message);
     this.name = 'UwangApiError';
     this.status = status;
-    this.endpoint = extra?.endpoint;
     this.code = extra?.code;
     this.requiresVerification = extra?.requiresVerification;
     this.email = extra?.email;
-  }
-}
-
-export interface CachedProjectsSnapshot {
-  userId: string;
-  projects: Project[];
-  activeProjectId: string | null;
-  savedAt: string;
-}
-
-export function saveCachedProjects(
-  userId: string | null | undefined,
-  projects: Project[],
-  activeProjectId: string | null,
-): void {
-  const uid = (userId || '').trim();
-  if (!uid || !Array.isArray(projects)) return;
-  try {
-    const payload: CachedProjectsSnapshot = {
-      userId: uid,
-      projects,
-      activeProjectId,
-      savedAt: new Date().toISOString(),
-    };
-    localStorage.setItem(UWANG_PROJECTS_CACHE_KEY, JSON.stringify(payload));
-  } catch {
-    // Ignore storage quota errors
-  }
-}
-
-export function loadCachedProjects(
-  userId: string | null | undefined,
-): CachedProjectsSnapshot | null {
-  const uid = (userId || '').trim();
-  if (!uid) return null;
-  try {
-    const raw = localStorage.getItem(UWANG_PROJECTS_CACHE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<CachedProjectsSnapshot>;
-    if (!parsed || typeof parsed !== 'object') return null;
-    if (String(parsed.userId || '').trim() !== uid) return null;
-    if (!Array.isArray(parsed.projects)) return null;
-    return {
-      userId: uid,
-      projects: parsed.projects as Project[],
-      activeProjectId: parsed.activeProjectId ? String(parsed.activeProjectId) : null,
-      savedAt: parsed.savedAt ? String(parsed.savedAt) : '',
-    };
-  } catch {
-    return null;
-  }
-}
-
-export function clearCachedProjects(): void {
-  try {
-    localStorage.removeItem(UWANG_PROJECTS_CACHE_KEY);
-  } catch {
-    // Ignore storage errors
   }
 }
 
@@ -275,7 +212,6 @@ export async function uwangRequest<T = unknown>(
     const token = getUwangToken();
     if (token) {
       headers.Authorization = `Bearer ${token}`;
-      headers['X-Uwango-Token'] = token;
     }
   }
 
@@ -286,34 +222,26 @@ export async function uwangRequest<T = unknown>(
         ? (options.body as FormData)
         : JSON.stringify(options.body);
 
-  const method = options.method || 'GET';
-  const endpointLabel = `${method} ${url}`;
   let res: Response;
   try {
     res = await fetch(url, {
-      method,
+      method: options.method || 'GET',
       headers,
       body: fetchBody,
     });
   } catch (err) {
-    const rawErr = err instanceof Error && err.message ? err.message : 'Network error';
-    const isGenericFetch = /failed to fetch/i.test(rawErr);
-    const detail = isGenericFetch
-      ? `${rawErr} (cek jaringan atau CORS Access-Control-Allow-Headers untuk Authorization & X-Uwango-Token)`
-      : rawErr;
-    throw new UwangApiError(`[${endpointLabel}] ${detail}`, 0, {
-      endpoint: endpointLabel,
-    });
+    throw new UwangApiError(
+      err instanceof Error && err.message
+        ? `Koneksi ke server gagal: ${err.message}`
+        : 'Gagal terhubung ke server UWANG',
+      0,
+    );
   }
 
   if (options.responseType === 'blob') {
     if (!res.ok) {
       const errText = await res.text().catch(() => '');
-      throw new UwangApiError(
-        `[HTTP ${res.status} · ${endpointLabel}] ${errText || res.statusText || 'Error'}`,
-        res.status,
-        { endpoint: endpointLabel },
-      );
+      throw new UwangApiError(errText || `HTTP ${res.status}`, res.status);
     }
     return (await res.blob()) as unknown as T;
   }
@@ -335,21 +263,19 @@ export async function uwangRequest<T = unknown>(
   if (res.status === 401) {
     clearUwangAuth();
     const msg =
-      (parsed && typeof parsed.message === 'string' && parsed.message.trim()) ||
-      (parsed && typeof parsed.error === 'string' && parsed.error.trim()) ||
+      (parsed && typeof parsed.message === 'string' && parsed.message) ||
+      (parsed && typeof parsed.error === 'string' && parsed.error) ||
       'Sesi berakhir, silakan masuk kembali';
-    throw new UwangApiError(msg, 401, { endpoint: endpointLabel });
+    throw new UwangApiError(msg, 401);
   }
 
   const explicitFail = parsed !== null && parsed.ok === false;
   if (!res.ok || res.status >= 400 || explicitFail) {
-    const serverMsg =
-      (parsed && typeof parsed.error === 'string' && parsed.error.trim()) ||
+    const msg =
       (parsed && typeof parsed.message === 'string' && parsed.message.trim()) ||
+      (parsed && typeof parsed.error === 'string' && parsed.error.trim()) ||
       (rawText && !rawText.trim().startsWith('<') ? rawText.trim().slice(0, 240) : '') ||
-      res.statusText ||
       `HTTP ${res.status}`;
-    const fullMsg = `[HTTP ${res.status} · ${endpointLabel}] ${serverMsg}`;
 
     const requiresVerification = Boolean(
       parsed &&
@@ -360,8 +286,7 @@ export async function uwangRequest<T = unknown>(
           parsed.code === 'UNVERIFIED_EMAIL'),
     );
 
-    throw new UwangApiError(String(fullMsg), res.status, {
-      endpoint: endpointLabel,
+    throw new UwangApiError(String(msg), res.status, {
       code: parsed && typeof parsed.code === 'string' ? parsed.code : undefined,
       requiresVerification,
       email: parsed && typeof parsed.email === 'string' ? parsed.email : undefined,

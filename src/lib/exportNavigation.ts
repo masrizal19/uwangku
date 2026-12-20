@@ -144,7 +144,6 @@ export async function exportApiFetch<T = Record<string, unknown>>(
   const headers: Record<string, string> = {
     Accept: opts.responseType === 'blob' ? '*/*' : 'application/json',
     Authorization: `Bearer ${token}`,
-    'X-Uwango-Token': token,
     'X-Requested-With': 'XMLHttpRequest',
   };
 
@@ -238,7 +237,6 @@ async function coreJsonApiFetch(
   const headers: Record<string, string> = {
     Accept: 'application/json',
     Authorization: `Bearer ${token}`,
-    'X-Uwango-Token': token,
   };
   if (opts.method === 'POST' || opts.body !== undefined) {
     headers['Content-Type'] = 'application/json';

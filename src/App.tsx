@@ -32,24 +32,17 @@ import {
 import { THEME_KEY, applySavedTheme, getSavedTheme } from './lib/theme';
 import {
   UwangApiError,
-  clearCachedProjects,
   clearUwangAuth,
   getActiveProjectId,
   getUwangToken,
-  loadCachedProjects,
-  saveCachedProjects,
   setActiveProjectId,
 } from './lib/uwangApi';
 import { uwangService } from './lib/uwangService';
-import { exportApi, isExportRoutePath, navigateToExport } from './lib/exportNavigation';
+import { isExportRoutePath, navigateToExport } from './lib/exportNavigation';
 import {
-  clearCachedWalletSummary,
   computeWalletSummaryFromTx,
-  hasExplicitWalletSummaryFields,
-  loadCachedWalletSummary,
-  mergeSyncWalletSummary,
+  fetchWalletSummary,
   normalizeWalletSummaryResponse,
-  saveCachedWalletSummary,
   submitWalletAllocation,
 } from './lib/walletSummary';
 import {
@@ -124,11 +117,8 @@ export default function App() {
   const pidRef = useRef<string | null>(null);
   const syncSeqRef = useRef(0);
   const notifSeqRef = useRef(0);
-  const walletSeqRef = useRef(0);
-  const walletSummaryRef = useRef<WalletSummary | null>(null);
   const inFlightRef = useRef(0);
   pidRef.current = pid;
-  walletSummaryRef.current = walletSummary;
 
   const showToast = useCallback((msg: string, bad = false) => {
     if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
@@ -146,13 +136,9 @@ export default function App() {
   const resetSessionToAuth = useCallback((notice = '') => {
     syncSeqRef.current += 1;
     notifSeqRef.current += 1;
-    walletSeqRef.current += 1;
     clearUwangAuth();
-    clearCachedWalletSummary();
-    clearCachedProjects();
     setActiveProjectId(null);
     pidRef.current = null;
-    walletSummaryRef.current = null;
     setUser(null);
     setProjects([]);
     setPid(null);
@@ -228,39 +214,19 @@ export default function App() {
 
         if (nextPid === desired || nextPid === synced.activeProjectId || !desired) {
           setBundle(synced.bundle);
-          saveCachedProjects(targetUser.id, list, nextPid);
-          const merged = mergeSyncWalletSummary(
-            nextPid,
-            synced.bundle.tx,
-            synced.walletSummaryRaw,
-            walletSummaryRef.current,
-          );
-          walletSummaryRef.current = merged;
-          setWalletSummary(merged);
         } else {
           const follow = await uwangService.sync(nextPid);
           if (seq !== syncSeqRef.current) {
             return { ok: true };
           }
-          const finalList =
-            follow.projects.length > 0
-              ? preserved && !follow.projects.some((p) => p.id === preserved.id)
-                ? [preserved, ...follow.projects]
-                : follow.projects
-              : list;
           if (follow.projects.length > 0) {
-            setProjects(finalList);
+            setProjects(
+              preserved && !follow.projects.some((p) => p.id === preserved.id)
+                ? [preserved, ...follow.projects]
+                : follow.projects,
+            );
           }
           setBundle(follow.bundle);
-          saveCachedProjects(targetUser.id, finalList, nextPid);
-          const merged = mergeSyncWalletSummary(
-            nextPid,
-            follow.bundle.tx,
-            follow.walletSummaryRaw,
-            walletSummaryRef.current,
-          );
-          walletSummaryRef.current = merged;
-          setWalletSummary(merged);
         }
         setExportVersion((v) => v + 1);
         return { ok: true };
@@ -273,28 +239,7 @@ export default function App() {
           return { ok: false, unauthorized: true, error: err.message };
         }
         const msg = err instanceof Error ? err.message : 'Error';
-        const cached = loadCachedProjects(targetUser.id);
-        if (cached && cached.projects.length > 0) {
-          const fallbackPid =
-            (pidRef.current && cached.projects.some((p) => p.id === pidRef.current)
-              ? pidRef.current
-              : cached.activeProjectId && cached.projects.some((p) => p.id === cached.activeProjectId)
-                ? cached.activeProjectId
-                : (cached.projects.find((p) => p.status === 'active') || cached.projects[0]).id) || null;
-          setProjects(cached.projects);
-          setPid(fallbackPid);
-          pidRef.current = fallbackPid;
-          if (fallbackPid) {
-            const cachedWallet = loadCachedWalletSummary(fallbackPid);
-            if (cachedWallet && (!walletSummaryRef.current || walletSummaryRef.current.project_id !== fallbackPid)) {
-              walletSummaryRef.current = cachedWallet;
-              setWalletSummary(cachedWallet);
-            }
-          }
-          setError(`Gagal memuat proyek: ${msg} — Menampilkan cache lokal baca-saja.`);
-        } else {
-          setError(`Gagal memuat proyek: ${msg}`);
-        }
+        setError('Gagal memuat proyek: ' + msg);
         return { ok: false, error: msg };
       } finally {
         inFlightRef.current = Math.max(0, inFlightRef.current - 1);
@@ -352,29 +297,7 @@ export default function App() {
           resetSessionToAuth(err.message);
         } else if (cachedUser && cachedUser.id) {
           setUser(cachedUser);
-          const cached = loadCachedProjects(cachedUser.id);
-          const errMsg = err instanceof Error ? err.message : 'Error';
-          if (cached && cached.projects.length > 0) {
-            const fallbackPid =
-              (savedPid && cached.projects.some((p) => p.id === savedPid)
-                ? savedPid
-                : cached.activeProjectId && cached.projects.some((p) => p.id === cached.activeProjectId)
-                  ? cached.activeProjectId
-                  : (cached.projects.find((p) => p.status === 'active') || cached.projects[0]).id) || null;
-            setProjects(cached.projects);
-            setPid(fallbackPid);
-            pidRef.current = fallbackPid;
-            if (fallbackPid) {
-              const cachedWallet = loadCachedWalletSummary(fallbackPid);
-              if (cachedWallet) {
-                walletSummaryRef.current = cachedWallet;
-                setWalletSummary(cachedWallet);
-              }
-            }
-            setError(`Gagal terhubung ke server: ${errMsg} — Menampilkan cache lokal baca-saja.`);
-          } else {
-            setError(`Gagal terhubung ke server: ${errMsg}`);
-          }
+          setError('Gagal terhubung ke server: ' + (err instanceof Error ? err.message : 'Error'));
         } else {
           resetSessionToAuth(err instanceof Error ? err.message : 'Gagal memverifikasi sesi');
         }
@@ -406,58 +329,19 @@ export default function App() {
   useEffect(() => {
     let cancelled = false;
     if (!user || !pid || !getUwangToken()) {
-      walletSummaryRef.current = null;
       setWalletSummary(null);
       return;
     }
     const cleanPid = pid.trim();
     if (!cleanPid) {
-      walletSummaryRef.current = null;
       setWalletSummary(null);
       return;
     }
-    const prevForProject =
-      walletSummaryRef.current && walletSummaryRef.current.project_id === cleanPid
-        ? walletSummaryRef.current
-        : loadCachedWalletSummary(cleanPid);
-    if (prevForProject && (!walletSummaryRef.current || walletSummaryRef.current.project_id !== cleanPid)) {
-      walletSummaryRef.current = prevForProject;
-      setWalletSummary(prevForProject);
-    }
-
-    const seq = ++walletSeqRef.current;
-    void (async () => {
-      try {
-        const raw = await exportApi.getWalletSummary(cleanPid);
-        if (cancelled || seq !== walletSeqRef.current || pidRef.current?.trim() !== cleanPid) {
-          return;
-        }
-        const normalized = normalizeWalletSummaryResponse(
-          cleanPid,
-          raw,
-          bundle.tx,
-          walletSummaryRef.current,
-        );
-        saveCachedWalletSummary(normalized);
-        walletSummaryRef.current = normalized;
-        setWalletSummary(normalized);
-      } catch {
-        // Jangan timpa saldo server/alokasi dari allocate.php saat wallet_summary.php gagal
-        if (cancelled || seq !== walletSeqRef.current || pidRef.current?.trim() !== cleanPid) {
-          return;
-        }
-        const preserved =
-          walletSummaryRef.current && walletSummaryRef.current.project_id === cleanPid
-            ? walletSummaryRef.current
-            : loadCachedWalletSummary(cleanPid);
-        if (preserved && preserved.source === 'server') {
-          setWalletSummary(preserved);
-        } else {
-          setWalletSummary(computeWalletSummaryFromTx(cleanPid, bundle.tx));
-        }
+    void fetchWalletSummary(cleanPid, bundle.tx).then((summary) => {
+      if (!cancelled) {
+        setWalletSummary(summary);
       }
-    })();
-
+    });
     return () => {
       cancelled = true;
     };
@@ -1276,52 +1160,20 @@ export default function App() {
                 date: String(v.date || today()),
                 note: String(v.note || ''),
               });
-
-              // 1. Segera terapkan data.summary dari respons 200 allocate.php sebagai sumber kebenaran utama
-              walletSeqRef.current += 1;
-              let latestSummary: WalletSummary | null =
-                walletSummaryRef.current && walletSummaryRef.current.project_id === validPid
-                  ? walletSummaryRef.current
-                  : loadCachedWalletSummary(validPid);
-
-              if (hasExplicitWalletSummaryFields(resData)) {
-                latestSummary = normalizeWalletSummaryResponse(
-                  validPid,
-                  resData,
-                  bundle.tx,
-                  latestSummary,
-                );
-                saveCachedWalletSummary(latestSummary);
-                walletSummaryRef.current = latestSummary;
-                setWalletSummary(latestSummary);
-              }
-
-              // 2. Refresh wallet_summary.php secara terpisah; error tidak boleh membatalkan saldo allocate.php
-              const refreshSeq = walletSeqRef.current;
-              try {
-                const rawWs = await exportApi.getWalletSummary(validPid);
-                if (refreshSeq === walletSeqRef.current && pidRef.current?.trim() === validPid) {
-                  const syncedWs = normalizeWalletSummaryResponse(
-                    validPid,
-                    rawWs,
-                    bundle.tx,
-                    latestSummary,
-                  );
-                  saveCachedWalletSummary(syncedWs);
-                  latestSummary = syncedWs;
-                  walletSummaryRef.current = syncedWs;
-                  setWalletSummary(syncedWs);
-                }
-              } catch {
-                // Pertahankan saldo terbaru dari allocate.php
-              }
-
-              // 3. Refresh notifications.php secara terpisah; error tidak boleh membatalkan saldo allocate.php
-              try {
-                await refreshNotifications(validPid, latestSummary);
-              } catch {
-                // Abaikan error notifikasi agar pembaruan saldo tetap aman
-              }
+              const hasInlineSummary = Boolean(
+                resData &&
+                  typeof resData === 'object' &&
+                  ((resData.summary && typeof resData.summary === 'object') ||
+                    (resData.data && typeof resData.data === 'object') ||
+                    resData.remaining_balance !== undefined ||
+                    resData.operational_balance !== undefined ||
+                    resData.wage_balance !== undefined),
+              );
+              const updated = hasInlineSummary
+                ? normalizeWalletSummaryResponse(validPid, resData, bundle.tx)
+                : await fetchWalletSummary(validPid, bundle.tx);
+              setWalletSummary(updated);
+              void refreshNotifications(validPid, updated);
             }),
           });
           return;
@@ -1616,11 +1468,6 @@ export default function App() {
             reports={bundle.reports}
             notifs={notifs}
             walletSummary={walletSummary}
-            loadError={error}
-            onReload={() => {
-              setError(null);
-              void refetch(user, pidRef.current);
-            }}
             onNavigate={navigate}
             onOpenForm={openForm}
             onAllocate={handleAllocate}

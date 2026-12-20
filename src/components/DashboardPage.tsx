@@ -32,8 +32,6 @@ interface DashboardPageProps {
   onOpenForm: (kind: FormKind, arg?: string) => void;
   onAllocate: (bucket: WalletBucket) => void;
   onOpenNotifications: () => void;
-  loadError?: string | null;
-  onReload?: () => void;
 }
 
 export const getWorkerWeeklyStatus = (
@@ -61,8 +59,6 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   onOpenForm,
   onAllocate,
   onOpenNotifications,
-  loadError,
-  onReload,
 }) => {
   const [barWidth, setBarWidth] = useState(0);
 
@@ -88,13 +84,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   }, [pct]);
 
   if (!project) {
-    return (
-      <EmptyProjectCard
-        onCreateProject={() => onOpenForm('project')}
-        loadError={loadError}
-        onReload={onReload}
-      />
-    );
+    return <EmptyProjectCard onCreateProject={() => onOpenForm('project')} />;
   }
 
   const hasTodayReport = reports.some((r) => r.date === today());
