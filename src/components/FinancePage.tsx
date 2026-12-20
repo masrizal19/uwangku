@@ -14,6 +14,7 @@ import {
   resolvePeriodRange,
 } from '../lib/rekapUtils';
 import { isWageCategory, rp, spawnRipple } from '../lib/store';
+import { navigateToExport } from '../lib/exportNavigation';
 import { resolveSafeMediaUrl } from '../lib/uwangApi';
 import { uwangService } from '../lib/uwangService';
 import { EmptyProjectCard } from './EmptyProjectCard';
@@ -32,6 +33,7 @@ interface FinancePageProps {
   onDeleteTx: (t: Transaction) => void;
   onBulkDelete: (items: BulkDeleteItem[]) => void;
   onResetProject: () => void;
+  onNotify?: (msg: string, bad?: boolean) => void;
 }
 
 const CHIPS: { key: FinanceFilter; label: string }[] = [
@@ -54,6 +56,7 @@ export const FinancePage: React.FC<FinancePageProps> = ({
   onDeleteTx,
   onBulkDelete,
   onResetProject,
+  onNotify,
 }) => {
   const [previewUrl, setPreviewUrl] = useState<string>('');
   const [previewTitle, setPreviewTitle] = useState<string>('');
@@ -245,6 +248,32 @@ export const FinancePage: React.FC<FinancePageProps> = ({
               />
             </>
           )}
+          <button
+            type="button"
+            className="uwang-btn ghost sm"
+            onPointerDown={spawnRipple}
+            onClick={() => {
+              const p =
+                periodMode === 'all' ? 'all' : periodMode === 'month' ? 'month' : 'range';
+              void navigateToExport({
+                projectId: project.id,
+                kind: 'mutasi',
+                period: p,
+                from: p === 'range' ? periodRange.start || customStart || '' : '',
+                to: p === 'range' ? periodRange.end || customEnd || '' : '',
+                mode: 'rekap',
+                wk: 'all',
+              }).catch((err) => {
+                onNotify?.(
+                  err instanceof Error ? err.message : 'Gagal membuka halaman export',
+                  true,
+                );
+              });
+            }}
+          >
+            <Icon name="down" size={14} strokeWidth={2.2} />
+            Export Mutasi
+          </button>
         </div>
       </div>
 

@@ -16,6 +16,16 @@ export const SCAN_MUTASI_URL = (
     : `${API_ORIGIN}/api/scan_mutasi.php`
 ).replace(/\/+$/, '');
 
+const RAW_EXPORT_PAGE_URL = import.meta.env.VITE_EXPORT_PAGE_URL;
+export const EXPORT_PUBLIC_URL = String(
+  RAW_EXPORT_PAGE_URL || 'https://uwang.mkverse.my.id/export',
+)
+  .trim()
+  .replace(/\/+$/, '');
+
+export const EXPORT_BACKEND_URL = `${API_BASE_URL}/export/index-export.php`;
+export const EXPORT_API_BASE_URL = `${API_BASE_URL}/export`;
+
 export class UwangApiError extends Error {
   status: number;
   code?: string;
@@ -38,7 +48,13 @@ export class UwangApiError extends Error {
 
 export function getUwangToken(): string {
   try {
-    return localStorage.getItem(UWANG_TOKEN_KEY) || '';
+    const local = (localStorage.getItem(UWANG_TOKEN_KEY) || '').trim();
+    if (local) return local;
+  } catch {
+    // Ignore storage access errors
+  }
+  try {
+    return (sessionStorage.getItem(UWANG_TOKEN_KEY) || '').trim();
   } catch {
     return '';
   }

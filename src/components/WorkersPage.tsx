@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BulkDeleteItem, FormKind, Project, Transaction, Worker, WorkerPayment } from '../types';
 import { extractWorkersFromWageTransactions } from '../lib/rekapUtils';
 import { rp, spawnRipple, weekKey } from '../lib/store';
+import { navigateToExport } from '../lib/exportNavigation';
 import { getWorkerWeeklyStatus } from './DashboardPage';
 import { EmptyProjectCard } from './EmptyProjectCard';
 import { C, Icon } from './Icons';
@@ -20,6 +21,7 @@ interface WorkersPageProps {
   onSyncWorkersFromTx: (
     items: ReturnType<typeof extractWorkersFromWageTransactions>,
   ) => Promise<void>;
+  onNotify?: (msg: string, bad?: boolean) => void;
 }
 
 export const WorkersPage: React.FC<WorkersPageProps> = ({
@@ -34,6 +36,7 @@ export const WorkersPage: React.FC<WorkersPageProps> = ({
   onDeletePay,
   onBulkDeletePays,
   onSyncWorkersFromTx,
+  onNotify,
 }) => {
   const [selectedPayIds, setSelectedPayIds] = useState<Set<string>>(() => new Set());
   const [syncingWorkers, setSyncingWorkers] = useState(false);
@@ -126,6 +129,28 @@ export const WorkersPage: React.FC<WorkersPageProps> = ({
           {syncingWorkers
             ? 'Menyinkronkan...'
             : `Sinkronkan dari Transaksi Upah (${wageTxCandidates.length})`}
+        </button>
+        <button
+          type="button"
+          className="uwang-btn ghost sm"
+          onPointerDown={spawnRipple}
+          onClick={() => {
+            void navigateToExport({
+              projectId: project.id,
+              kind: 'upah',
+              period: 'all',
+              mode: 'rekap',
+              wk: 'all',
+            }).catch((err) => {
+              onNotify?.(
+                err instanceof Error ? err.message : 'Gagal membuka halaman export',
+                true,
+              );
+            });
+          }}
+        >
+          <Icon name="down" size={14} strokeWidth={2.2} />
+          Export Upah
         </button>
         <button
           type="button"

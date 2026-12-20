@@ -1,0 +1,261 @@
+import {
+  EXPORT_API_BASE_URL,
+  EXPORT_BACKEND_URL,
+  EXPORT_PUBLIC_URL,
+  getActiveProjectId,
+  getUwangToken,
+} from './uwangApi';
+
+export type ExportKind = 'mutasi' | 'upah' | 'barang';
+export type ExportPeriod = 'all' | 'month' | 'range';
+export type ExportMode = 'rekap' | 'bukti';
+
+export interface ExportNavParams {
+  projectId?: string | null;
+  kind?: ExportKind;
+  period?: ExportPeriod;
+  from?: string;
+  to?: string;
+  mode?: ExportMode;
+  wk?: string;
+}
+
+export interface ExportSettingPayload {
+  scale?: number;
+  paper?: 'A4' | 'F4' | 'Letter';
+  orientation?: 'portrait' | 'landscape';
+  show_logo?: boolean;
+  show_signature?: boolean;
+  title?: string;
+}
+
+export interface ExportNavigateOptions {
+  /** 'public' -> https://uwang.mkverse.my.id/export, 'backend' -> https://api-uwangku.mkverse.my.id/api/export/index-export.php */
+  target?: 'public' | 'backend';
+  /** Skip session exchange request if already synced */
+  skipSessionExchange?: boolean;
+}
+
+export interface NormalizedExportParams {
+  project_id: string;
+  kind: ExportKind;
+  period: ExportPeriod;
+  from: string;
+  to: string;
+  mode: ExportMode;
+  wk: string;
+}
+
+function isValidYmd(v: string | null | undefined): boolean {
+  return typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v.trim());
+}
+
+export function normalizeExportParams(input: ExportNavParams = {}): NormalizedExportParams {
+  const project_id = (input.projectId || getActiveProjectId() || '').trim();
+  const kind: ExportKind =
+    input.kind === 'upah' || input.kind === 'barang' ? input.kind : 'mutasi';
+  const period: ExportPeriod =
+    input.period === 'month' || input.period === 'range' ? input.period : 'all';
+  const mode: ExportMode = input.mode === 'bukti' ? 'bukti' : 'rekap';
+  const wk = (input.wk || 'all').trim() || 'all';
+  const from = isValidYmd(input.from) ? String(input.from).trim() : '';
+  const to = isValidYmd(input.to) ? String(input.to).trim() : '';
+  return { project_id, kind, period, from, to, mode, wk };
+}
+
+export function buildExportQueryString(input: ExportNavParams = {}): string {
+  const p = normalizeExportParams(input);
+  const qs = new URLSearchParams();
+  if (p.project_id) qs.set('project_id', p.project_id);
+  qs.set('kind', p.kind);
+  qs.set('period', p.period);
+  if (p.from) qs.set('from', p.from);
+  if (p.to) qs.set('to', p.to);
+  qs.set('mode', p.mode);
+  qs.set('wk', p.wk);
+  return qs.toString();
+}
+
+export function buildExportUrl(
+  input: ExportNavParams = {},
+  target: 'public' | 'backend' = 'public',
+): string {
+  const base = target === 'backend' ? EXPORT_BACKEND_URL : EXPORT_PUBLIC_URL;
+  const qs = buildExportQueryString(input);
+  return qs ? `${base}?${qs}` : base;
+}
+
+export function parseExportQueryParams(search: string): NormalizedExportParams {
+  const sp = new URLSearchParams(search || '');
+  const rawKind = (sp.get('kind') || '').toLowerCase();
+  const rawPeriod = (sp.get('period') || '').toLowerCase();
+  const rawMode = (sp.get('mode') || '').toLowerCase();
+
+  return normalizeExportParams({
+    projectId: sp.get('project_id') || '',
+    kind: rawKind === 'upah' || rawKind === 'barang' ? rawKind : 'mutasi',
+    period: rawPeriod === 'month' || rawPeriod === 'range' ? rawPeriod : 'all',
+    from: sp.get('from') || '',
+    to: sp.get('to') || '',
+    mode: rawMode === 'bukti' ? 'bukti' : 'rekap',
+    wk: sp.get('wk') || 'all',
+  });
+}
+
+export function isExportRoutePath(pathname: string = window.location.pathname): boolean {
+  const clean = (pathname || '/').replace(/\/+$/, '') || '/';
+  return clean === '/export' || clean === '/export/index.html';
+}
+
+/**
+ * Helper fetch ke api/export/* (setting.php, save.php, scale.php, download.php, session.php)
+ * selalu menyertakan header Authorization: Bearer <TOKEN> dan credentials: 'include'.
+ */
+export async function exportApiFetch<T = Record<string, unknown>>(
+  file: 'session.php' | 'setting.php' | 'save.php' | 'scale.php' | 'download.php',
+  opts: {
+    method?: 'GET' | 'POST';
+    query?: Record<string, string | number | undefined | null>;
+    body?: unknown;
+    responseType?: 'json' | 'blob';
+  } = {},
+): Promise<T> {
+  const token = getUwangToken();
+  if (!token) {
+    throw new Error('Sesi login tidak aktif. Silakan masuk terlebih dahulu.');
+  }
+
+  const qs = new URLSearchParams();
+  if (opts.query) {
+    Object.entries(opts.query).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '') qs.set(k, String(v));
+    });
+  }
+  const url = `${EXPORT_API_BASE_URL}/${file}${qs.toString() ? `?${qs.toString()}` : ''}`;
+
+  const headers: Record<string, string> = {
+    Accept: opts.responseType === 'blob' ? '*/*' : 'application/json',
+    Authorization: `Bearer ${token}`,
+    'X-Requested-With': 'XMLHttpRequest',
+  };
+
+  if (opts.body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+  }
+
+  const res = await fetch(url, {
+    method: opts.method || 'GET',
+    headers,
+    credentials: 'include',
+    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+  });
+
+  if (opts.responseType === 'blob') {
+    if (!res.ok) {
+      const msg = await res.text().catch(() => '');
+      throw new Error(msg || `HTTP ${res.status}`);
+    }
+    return (await res.blob()) as unknown as T;
+  }
+
+  const rawText = await res.text();
+  let parsed: Record<string, unknown> | null = null;
+  if (rawText) {
+    try {
+      parsed = JSON.parse(rawText) as Record<string, unknown>;
+    } catch {
+      parsed = null;
+    }
+  }
+
+  if (!res.ok || (parsed && parsed.ok === false)) {
+    const msg =
+      (parsed && typeof parsed.message === 'string' && parsed.message) ||
+      (parsed && typeof parsed.error === 'string' && parsed.error) ||
+      `HTTP ${res.status}`;
+    const err = new Error(msg) as Error & { status?: number };
+    err.status = res.status;
+    throw err;
+  }
+
+  return (parsed || {}) as T;
+}
+
+/**
+ * Exchange Bearer Token aktif ke session PHP server (POST api/export/session.php)
+ * agar navigasi penuh ke index-export.php terikat aman ke akun yang sedang login.
+ */
+export async function exchangeExportSession(): Promise<{ ok: boolean; message?: string }> {
+  const token = getUwangToken();
+  if (!token) {
+    return { ok: false, message: 'Token login tidak ditemukan' };
+  }
+  try {
+    const res = await exportApiFetch<{ ok?: boolean; message?: string }>('session.php', {
+      method: 'POST',
+      body: { action: 'bind_session' },
+    });
+    return { ok: res.ok !== false, message: res.message };
+  } catch (err) {
+    return {
+      ok: false,
+      message: err instanceof Error ? err.message : 'Gagal sinkronisasi sesi export',
+    };
+  }
+}
+
+export const exportApi = {
+  getSetting: (projectId: string) =>
+    exportApiFetch<{ ok?: boolean; setting?: ExportSettingPayload }>('setting.php', {
+      method: 'GET',
+      query: { project_id: projectId },
+    }),
+  saveSetting: (projectId: string, setting: ExportSettingPayload) =>
+    exportApiFetch<{ ok?: boolean; message?: string }>('save.php', {
+      method: 'POST',
+      body: { project_id: projectId, ...setting },
+    }),
+  saveScale: (projectId: string, scale: number) =>
+    exportApiFetch<{ ok?: boolean; scale?: number; message?: string }>('scale.php', {
+      method: 'POST',
+      body: { project_id: projectId, scale },
+    }),
+  download: (params: ExportNavParams, format: 'csv' | 'json' = 'csv') =>
+    exportApiFetch<Blob>('download.php', {
+      method: 'GET',
+      query: {
+        ...normalizeExportParams(params),
+        format,
+      },
+      responseType: 'blob',
+    }),
+};
+
+/**
+ * Navigasi penuh (TANPA iframe, TANPA modal embed) ke halaman Export / Cetak:
+ * - Default ('public'): https://uwang.mkverse.my.id/export?project_id=...&kind=...&period=...&from=...&to=...&mode=...&wk=...
+ * - Backend ('backend'): https://api-uwangku.mkverse.my.id/api/export/index-export.php?...
+ *
+ * Selalu melakukan exchange Bearer token ke api/export/session.php terlebih dahulu
+ * dan menggunakan window.location.assign(url) agar aman dari popup blocker dan tanpa iframe.
+ */
+export async function navigateToExport(
+  params: ExportNavParams,
+  options: ExportNavigateOptions = {},
+): Promise<{ url: string; sessionSynced: boolean }> {
+  const token = getUwangToken();
+  if (!token) {
+    throw new Error('Sesi login tidak aktif. Silakan masuk terlebih dahulu.');
+  }
+
+  let sessionSynced = false;
+  if (!options.skipSessionExchange) {
+    const sync = await exchangeExportSession();
+    sessionSynced = sync.ok;
+  }
+
+  const target = options.target || 'public';
+  const url = buildExportUrl(params, target);
+  window.location.assign(url);
+  return { url, sessionSynced };
+}

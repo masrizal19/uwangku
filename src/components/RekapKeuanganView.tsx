@@ -33,6 +33,7 @@ import {
 } from '../lib/rekapUtils';
 import { rp, storage } from '../lib/store';
 import { uwangService } from '../lib/uwangService';
+import { ExportKind, ExportPeriod, navigateToExport } from '../lib/exportNavigation';
 import { EmptyProjectCard } from './EmptyProjectCard';
 import { C, Icon } from './Icons';
 
@@ -443,9 +444,31 @@ export const RekapKeuanganView: React.FC<RekapKeuanganViewProps> = ({
     }
   };
 
-  // Export 1: Print / Save PDF
-  const handlePrintPdf = () => {
-    window.print();
+  // Export 1: Full-page Export & Cetak (tanpa iframe / modal)
+  const buildExportQueryPayload = (kind: ExportKind) => {
+    const mappedPeriod: ExportPeriod =
+      periodMode === 'all' ? 'all' : periodMode === 'month' ? 'month' : 'range';
+    return {
+      projectId: project.id,
+      kind,
+      period: mappedPeriod,
+      from: mappedPeriod === 'range' ? periodRange.start || customStart || '' : '',
+      to: mappedPeriod === 'range' ? periodRange.end || customEnd || '' : '',
+      mode: 'rekap' as const,
+      wk: 'all',
+    };
+  };
+
+  const handleOpenFullExport = (
+    kind: ExportKind = 'mutasi',
+    target: 'public' | 'backend' = 'public',
+  ) => {
+    void navigateToExport(buildExportQueryPayload(kind), { target }).catch((err) => {
+      onNotify(
+        err instanceof Error ? err.message : 'Gagal membuka halaman export',
+        true,
+      );
+    });
   };
 
   // Export 2: Real 5-Sheet .xlsx in Browser
@@ -702,10 +725,26 @@ export const RekapKeuanganView: React.FC<RekapKeuanganViewProps> = ({
           <button
             type="button"
             className="rekap-btn pdf"
-            onClick={handlePrintPdf}
+            onClick={() => handleOpenFullExport('mutasi', 'public')}
           >
             <Icon name="list" color="#0f172a" size={14} strokeWidth={2.2} />
-            Cetak / Save PDF
+            Cetak / Export Mutasi
+          </button>
+          <button
+            type="button"
+            className="rekap-btn csv"
+            onClick={() => handleOpenFullExport('upah', 'public')}
+          >
+            <Icon name="users" color="#0f172a" size={14} strokeWidth={2.2} />
+            Export Upah
+          </button>
+          <button
+            type="button"
+            className="rekap-btn csv"
+            onClick={() => handleOpenFullExport('barang', 'public')}
+          >
+            <Icon name="box" color="#0f172a" size={14} strokeWidth={2.2} />
+            Export Barang
           </button>
           <button
             type="button"
@@ -733,6 +772,14 @@ export const RekapKeuanganView: React.FC<RekapKeuanganViewProps> = ({
           >
             <Icon name="chart" color="#15803d" size={14} strokeWidth={2.2} />
             {syncingSheets ? 'Menyalin...' : 'Sync Google Sheets'}
+          </button>
+          <button
+            type="button"
+            className="rekap-btn csv"
+            onClick={() => handleOpenFullExport('mutasi', 'backend')}
+          >
+            <Icon name="arrow" color="#0f172a" size={14} strokeWidth={2.2} />
+            Versi PHP
           </button>
         </div>
       </div>

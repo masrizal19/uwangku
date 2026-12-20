@@ -35,10 +35,10 @@ import {
   setActiveProjectId,
 } from './lib/uwangApi';
 import { uwangService } from './lib/uwangService';
+import { isExportRoutePath, navigateToExport } from './lib/exportNavigation';
 import { AppShell } from './components/AppShell';
 import { AuthView } from './components/AuthView';
 import { DashboardPage, getWorkerWeeklyStatus } from './components/DashboardPage';
-import { ExportView } from './components/ExportView';
 import { FinancePage } from './components/FinancePage';
 import { C } from './components/Icons';
 import { MaterialsPage } from './components/MaterialsPage';
@@ -47,6 +47,7 @@ import { RekapKeuanganView } from './components/RekapKeuanganView';
 import { ProjectsPage } from './components/ProjectsPage';
 import { ReportsPage } from './components/ReportsPage';
 import { SettingsSheet, SheetModal } from './components/SheetModal';
+import { StandaloneExportPage } from './components/StandaloneExportPage';
 import { ThemeSettingsView } from './components/ThemeSettingsView';
 import { WorkersPage } from './components/WorkersPage';
 
@@ -82,7 +83,6 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [themeOpen, setThemeOpen] = useState(false);
   const [mutasiOpen, setMutasiOpen] = useState(false);
-  const [exportOpen, setExportOpen] = useState(false);
   const [exportVersion, setExportVersion] = useState(0);
   const [selectionVersion, setSelectionVersion] = useState(0);
   const [actionBusy, setActionBusy] = useState(false);
@@ -1141,7 +1141,24 @@ export default function App() {
   };
 
   const handleOpenExport = () => {
-    navigate('rekap');
+    if (!getUwangToken()) {
+      showToast('Sesi login tidak aktif', true);
+      return;
+    }
+    const targetPid = (pidRef.current || activeProject?.id || '').trim();
+    if (!targetPid) {
+      showToast('Pilih atau buat proyek terlebih dahulu', true);
+      return;
+    }
+    void navigateToExport({
+      projectId: targetPid,
+      kind: 'mutasi',
+      period: 'all',
+      mode: 'rekap',
+      wk: 'all',
+    }).catch((err) => {
+      showToast(err instanceof Error ? err.message : 'Gagal membuka halaman export', true);
+    });
   };
 
   const handleOpenMutasi = () => {
@@ -1160,6 +1177,10 @@ export default function App() {
     },
     [user, activeProject?.id, refetch],
   );
+
+  if (isExportRoutePath()) {
+    return <StandaloneExportPage />;
+  }
 
   if (!booted) return null;
 
@@ -1239,6 +1260,7 @@ export default function App() {
             }}
             onBulkDelete={handleBulkDelete}
             onResetProject={handleResetProjectFunds}
+            onNotify={showToast}
           />
         )}
 
@@ -1263,6 +1285,7 @@ export default function App() {
               )
             }
             onBulkDeleteLogs={handleBulkDelete}
+            onNotify={showToast}
           />
         )}
 
@@ -1323,6 +1346,7 @@ export default function App() {
                 setActionBusy(false);
               }
             }}
+            onNotify={showToast}
           />
         )}
 
@@ -1419,22 +1443,6 @@ export default function App() {
         onSelectProject={(id) => void handleSelectProject(id)}
         onSynced={handleMutasiSynced}
         onClose={() => setMutasiOpen(false)}
-      />
-
-      <ExportView
-        open={exportOpen}
-        project={activeProject}
-        tx={bundle.tx}
-        mats={bundle.mats}
-        mlog={bundle.mlog}
-        workers={bundle.workers}
-        pays={bundle.pays}
-        reports={bundle.reports}
-        exportVersion={exportVersion}
-        onRefresh={handleRefreshExport}
-        onOpenForm={openForm}
-        onClose={() => setExportOpen(false)}
-        onNotify={showToast}
       />
 
       {toastState && (

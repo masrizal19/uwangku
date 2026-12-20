@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BulkDeleteItem, FormKind, MaterialItem, MaterialTx, Project } from '../types';
 import { spawnRipple } from '../lib/store';
+import { navigateToExport } from '../lib/exportNavigation';
 import { EmptyProjectCard } from './EmptyProjectCard';
 import { Icon } from './Icons';
 
@@ -14,6 +15,7 @@ interface MaterialsPageProps {
   onDeleteMat: (m: MaterialItem) => void;
   onDeleteLog: (l: MaterialTx) => void;
   onBulkDeleteLogs: (items: BulkDeleteItem[]) => void;
+  onNotify?: (msg: string, bad?: boolean) => void;
 }
 
 const LOG_LABELS: Record<MaterialTx['type'], string> = {
@@ -32,6 +34,7 @@ export const MaterialsPage: React.FC<MaterialsPageProps> = ({
   onDeleteMat,
   onDeleteLog,
   onBulkDeleteLogs,
+  onNotify,
 }) => {
   const [selectedLogIds, setSelectedLogIds] = useState<Set<string>>(() => new Set());
   const selectAllRef = useRef<HTMLInputElement | null>(null);
@@ -123,6 +126,29 @@ export const MaterialsPage: React.FC<MaterialsPageProps> = ({
           onClick={() => onOpenForm('mused')}
         >
           Terpakai
+        </button>
+        <span className="uwang-sp" />
+        <button
+          type="button"
+          className="uwang-btn ghost sm"
+          onPointerDown={spawnRipple}
+          onClick={() => {
+            void navigateToExport({
+              projectId: project.id,
+              kind: 'barang',
+              period: 'all',
+              mode: 'rekap',
+              wk: 'all',
+            }).catch((err) => {
+              onNotify?.(
+                err instanceof Error ? err.message : 'Gagal membuka halaman export',
+                true,
+              );
+            });
+          }}
+        >
+          <Icon name="down" size={14} strokeWidth={2.2} />
+          Export Barang
         </button>
       </div>
 
