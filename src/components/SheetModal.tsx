@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { SheetConfig, User } from '../types';
 import { spawnRipple } from '../lib/store';
+import { resolveSafeMediaUrl } from '../lib/uwangApi';
 import { C, Icon } from './Icons';
 
 interface SheetModalProps {
@@ -9,17 +10,27 @@ interface SheetModalProps {
   onSaved: (message: string) => void;
 }
 
+type FieldValue = string | number | boolean | File | null;
+
 export const SheetModal: React.FC<SheetModalProps> = ({ config, onClose, onSaved }) => {
-  const [values, setValues] = useState<Record<string, string | number | boolean>>({});
+  const [values, setValues] = useState<Record<string, FieldValue>>({});
+  const [filePreviews, setFilePreviews] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!config) return;
-    const init: Record<string, string | number | boolean> = {};
+    const init: Record<string, FieldValue> = {};
+    const previews: Record<string, string> = {};
     config.fields.forEach((f) => {
       if (f.t === 'checkbox') {
         init[f.n] = Boolean(f.v);
+      } else if (f.t === 'file') {
+        init[f.n] = null;
+        if (typeof f.v === 'string' && f.v) {
+          const safe = resolveSafeMediaUrl(f.v);
+          if (safe) previews[f.n] = safe;
+        }
       } else if (f.t === 'select') {
         const first = f.o?.[0];
         const firstVal = first ? (typeof first === 'string' ? first : first.value) : '';
@@ -31,9 +42,18 @@ export const SheetModal: React.FC<SheetModalProps> = ({ config, onClose, onSaved
       }
     });
     setValues(init);
+    setFilePreviews(previews);
     setError('');
     setSaving(false);
   }, [config]);
+
+  useEffect(() => {
+    return () => {
+      Object.values(filePreviews).forEach((url) => {
+        if (url.startsWith('blob:')) URL.revokeObjectURL(url);
+      });
+    };
+  }, [filePreviews]);
 
   useEffect(() => {
     if (!config) return;
@@ -48,16 +68,31 @@ export const SheetModal: React.FC<SheetModalProps> = ({ config, onClose, onSaved
 
   const submitLabel = config.label || 'Simpan';
 
+  const handleFileChange = (fieldName: string, file: File | null) => {
+    setValues((prev) => ({ ...prev, [fieldName]: file }));
+    setFilePreviews((prev) => {
+      const old = prev[fieldName];
+      if (old && old.startsWith('blob:')) URL.revokeObjectURL(old);
+      if (!file || !file.type.startsWith('image/')) {
+        const next = { ...prev };
+        delete next[fieldName];
+        return next;
+      }
+      return { ...prev, [fieldName]: URL.createObjectURL(file) };
+    });
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
     setError('');
     try {
-      const parsed: Record<string, string | number | boolean> = {};
+      const parsed: Record<string, FieldValue> = {};
       config.fields.forEach((f) => {
         const raw = values[f.n];
         if (f.t === 'checkbox') parsed[f.n] = Boolean(raw);
         else if (f.t === 'number') parsed[f.n] = Number(raw || 0);
+        else if (f.t === 'file') parsed[f.n] = raw instanceof File ? raw : null;
         else parsed[f.n] = String(raw ?? '');
       });
       await config.onSave(parsed);
@@ -79,7 +114,9 @@ export const SheetModal: React.FC<SheetModalProps> = ({ config, onClose, onSaved
         {config.intro && <p style={{ marginBottom: 14, color: 'var(--mut)' }}>{config.intro}</p>}
         <div className="uwang-flds">
           {config.fields.map((f) => {
-            const cls = `uwang-f ${f.t === 'checkbox' ? 'ck' : f.t === 'textarea' ? 'w' : ''}`;
+            const cls = `uwang-f ${
+              f.t === 'checkbox' ? 'ck' : f.t === 'textarea' || f.t === 'file' ? 'w' : ''
+            }`;
             if (f.t === 'checkbox') {
               return (
                 <label key={f.n} className={cls}>
@@ -90,6 +127,40 @@ export const SheetModal: React.FC<SheetModalProps> = ({ config, onClose, onSaved
                   />
                   <span>{f.l}</span>
                 </label>
+              );
+            }
+            if (f.t === 'file') {
+              const previewUrl = filePreviews[f.n];
+              const pickedFile = values[f.n] instanceof File ? (values[f.n] as File) : null;
+              return (
+                <div key={f.n} className={cls}>
+                  <span>{f.l}</span>
+                  <input
+                    type="file"
+                    accept={f.accept || 'image/*,.pdf'}
+                    onChange={(e) => handleFileChange(f.n, e.target.files?.[0] || null)}
+                  />
+                  {pickedFile && (
+                    <small style={{ display: 'block', marginTop: 4 }}>{pickedFile.name}</small>
+                  )}
+                  {previewUrl && (
+                    <div style={{ marginTop: 8 }}>
+                      <img
+                        src={previewUrl}
+                        alt="Pratinjau Resi"
+                        loading="lazy"
+                        decoding="async"
+                        style={{
+                          maxHeight: 130,
+                          maxWidth: '100%',
+                          borderRadius: 10,
+                          border: '1px solid var(--line)',
+                          objectFit: 'contain',
+                        }}
+                      />
+                    </div>
+                  )}
+                </div>
               );
             }
             return (
@@ -235,7 +306,14 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
               key={it.title}
               type="button"
               className="uwang-li"
-              style={{ width: '100%', background: 'none', border: 0, borderBottom: '1px solid var(--line)', textAlign: 'left', cursor: 'pointer' }}
+              style={{
+                width: '100%',
+                background: 'none',
+                border: 0,
+                borderBottom: '1px solid var(--line)',
+                textAlign: 'left',
+                cursor: 'pointer',
+              }}
               onClick={it.onClick}
             >
               <span className="uwang-sq" style={{ background: `${it.color}22` }}>

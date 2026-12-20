@@ -1,6 +1,8 @@
 export interface User {
   id: string;
   username: string;
+  email?: string;
+  email_verified?: boolean;
   display_name: string;
   role_title?: string;
 }
@@ -33,6 +35,8 @@ export interface Transaction {
   note: string;
   display_order: number;
   reference_id: string | null;
+  receipt_url?: string | null;
+  receipt_id?: string | null;
 }
 
 export interface MaterialItem {
@@ -90,6 +94,16 @@ export interface DailyReport {
   note: string;
 }
 
+export interface ReceiptRecord {
+  id: string;
+  transaction_id?: string;
+  project_id?: string;
+  url: string;
+  file_name?: string;
+  mime_type?: string;
+  created_at?: string;
+}
+
 export interface Database {
   users: StoredUser[];
   projects: Project[];
@@ -108,6 +122,21 @@ export interface ProjectBundle {
   workers: Worker[];
   pays: WorkerPayment[];
   reports: DailyReport[];
+}
+
+export interface SyncResult {
+  user?: User | null;
+  projects: Project[];
+  activeProjectId: string | null;
+  bundle: ProjectBundle;
+}
+
+export interface AuthActionResult {
+  user?: User | null;
+  token?: string;
+  requiresVerification?: boolean;
+  email?: string;
+  message?: string;
 }
 
 export type PageKey = 'home' | 'fin' | 'mat' | 'wrk' | 'rep' | 'prj';
@@ -139,10 +168,11 @@ export interface FieldOption {
 export interface SheetField {
   n: string;
   l: string;
-  t?: 'text' | 'number' | 'select' | 'date' | 'time' | 'textarea' | 'checkbox';
+  t?: 'text' | 'number' | 'select' | 'date' | 'time' | 'textarea' | 'checkbox' | 'email' | 'file';
   r?: boolean;
   v?: string | number | boolean;
   o?: (string | FieldOption)[];
+  accept?: string;
 }
 
 export interface SheetConfig {
@@ -151,7 +181,7 @@ export interface SheetConfig {
   fields: SheetField[];
   label?: string;
   danger?: boolean;
-  onSave: (values: Record<string, string | number | boolean>) => Promise<void>;
+  onSave: (values: Record<string, string | number | boolean | File | null>) => Promise<void>;
 }
 
 export interface NotifItem {

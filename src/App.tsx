@@ -18,18 +18,16 @@ import {
 } from './types';
 import {
   ACTIVE_PID_KEY,
-  ApiAdapter,
   PAYMENT_METHODS,
   SESSION_KEY,
-  getSimErr,
   nowTime,
   rp,
-  setSimErr,
   storage,
   today,
-  uwangApi,
 } from './lib/store';
-import { THEME_KEY, applySavedTheme } from './lib/theme';
+import { THEME_KEY, applySavedTheme, getSavedTheme } from './lib/theme';
+import { UwangApiError, clearUwangAuth, getUwangToken } from './lib/uwangApi';
+import { uwangService } from './lib/uwangService';
 import { AppShell } from './components/AppShell';
 import { AuthView } from './components/AuthView';
 import { DashboardPage, getWorkerWeeklyStatus } from './components/DashboardPage';
@@ -60,6 +58,7 @@ const MATERIAL_TYPE_LABELS: Record<MaterialTx['type'], string> = {
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
+  const [authMessage, setAuthMessage] = useState('');
   const [booted, setBooted] = useState(false);
   const [projects, setProjects] = useState<Project[]>([]);
   const [pid, setPid] = useState<string | null>(null);
@@ -70,7 +69,6 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [animKey, setAnimKey] = useState(1);
-  const [simError, setSimErrorState] = useState(getSimErr());
   const [sheetConfig, setSheetConfig] = useState<SheetConfig | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [themeOpen, setThemeOpen] = useState(false);
@@ -96,62 +94,120 @@ export default function App() {
     [projects, pid],
   );
 
+  const resetSessionToAuth = useCallback((notice = '') => {
+    clearUwangAuth();
+    storage.set(ACTIVE_PID_KEY, null);
+    setUser(null);
+    setProjects([]);
+    setPid(null);
+    setBundle(EMPTY_BUNDLE);
+    setError(null);
+    setAuthMessage(notice);
+  }, []);
+
   const refetch = useCallback(
     async (targetUser: User | null, preferredPid?: string | null) => {
-      if (!targetUser) {
+      if (!targetUser || !getUwangToken()) {
         setLoading(false);
         return;
       }
       setLoading(true);
       try {
-        const list = await uwangApi.projects(targetUser.id);
+        const desired = preferredPid !== undefined ? preferredPid : pidRef.current;
+        const synced = await uwangService.sync(desired);
+        const list = synced.projects;
+
+        if (synced.user) {
+          setUser(synced.user);
+        }
+
         if (!Array.isArray(list) || list.length === 0) {
           setProjects([]);
           setPid(null);
+          storage.set(ACTIVE_PID_KEY, null);
           setBundle(EMPTY_BUNDLE);
           setError(null);
           return;
         }
+
         setProjects(list);
         setError(null);
 
-        const desired = preferredPid !== undefined ? preferredPid : pidRef.current;
-        let nextPid = desired && list.some((p) => p.id === desired) ? desired : null;
-        if (!nextPid) {
-          const firstActive = list.find((p) => p.status === 'active') || list[0];
-          nextPid = firstActive.id;
-        }
+        const nextPid =
+          desired && list.some((p) => p.id === desired)
+            ? desired
+            : synced.activeProjectId && list.some((p) => p.id === synced.activeProjectId)
+              ? synced.activeProjectId
+              : (list.find((p) => p.status === 'active') || list[0]).id;
+
         setPid(nextPid);
         storage.set(ACTIVE_PID_KEY, nextPid);
 
-        const nextBundle = await uwangApi.projectBundle(nextPid);
-        setBundle(nextBundle);
+        if (nextPid === synced.activeProjectId || !desired) {
+          setBundle(synced.bundle);
+        } else {
+          const nextBundle = await uwangService.projectBundle(nextPid);
+          setBundle(nextBundle);
+        }
       } catch (err) {
+        if (err instanceof UwangApiError && err.status === 401) {
+          resetSessionToAuth(err.message);
+          return;
+        }
         setError('Gagal memuat proyek: ' + (err instanceof Error ? err.message : 'Error'));
       } finally {
         setLoading(false);
       }
     },
-    [],
+    [resetSessionToAuth],
   );
 
   useEffect(() => {
-    const savedUser = storage.get<User>(SESSION_KEY);
-    const savedPid = storage.get<string>(ACTIVE_PID_KEY);
-    const initialUser: User =
-      savedUser && savedUser.id
-        ? savedUser
-        : ApiAdapter.isEnabled()
-          ? { id: 'me', username: 'user', display_name: 'Admin Lapangan', role_title: 'Pengawas lapangan' }
-          : { id: 'u1', username: 'admin', display_name: 'Admin Lapangan', role_title: 'Pengawas lapangan' };
-    const initialPid = savedPid || (ApiAdapter.isEnabled() ? null : 'p1');
+    let cancelled = false;
 
-    setUser(initialUser);
-    setPid(initialPid);
-    setBooted(true);
-    applySavedTheme();
-    void refetch(initialUser, initialPid);
-  }, [refetch]);
+    const bootstrap = async () => {
+      applySavedTheme();
+      const token = getUwangToken();
+      if (!token) {
+        if (!cancelled) {
+          setUser(null);
+          setBooted(true);
+        }
+        return;
+      }
+
+      const savedPid = storage.get<string>(ACTIVE_PID_KEY);
+      const cachedUser = storage.get<User>(SESSION_KEY);
+      setLoading(true);
+      try {
+        const meUser = await uwangService.me();
+        if (cancelled) return;
+        setUser(meUser);
+        setBooted(true);
+        await refetch(meUser, savedPid);
+      } catch (err) {
+        if (cancelled) return;
+        if (err instanceof UwangApiError && err.status === 401) {
+          resetSessionToAuth(err.message);
+        } else if (cachedUser && cachedUser.id) {
+          setUser(cachedUser);
+          setError('Gagal terhubung ke server: ' + (err instanceof Error ? err.message : 'Error'));
+        } else {
+          resetSessionToAuth(err instanceof Error ? err.message : 'Gagal memverifikasi sesi');
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+          setBooted(true);
+        }
+      }
+    };
+
+    void bootstrap();
+    return () => {
+      cancelled = true;
+    };
+  }, [refetch, resetSessionToAuth]);
 
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
@@ -179,28 +235,41 @@ export default function App() {
     [page],
   );
 
-  const handleSelectProject = useCallback(async (nextPid: string) => {
-    setPid(nextPid);
-    storage.set(ACTIVE_PID_KEY, nextPid);
-    setBundle(EMPTY_BUNDLE);
-    setPage('home');
-    setAnimKey((k) => k + 1);
-    setLoading(true);
-    setError(null);
-    try {
-      const nextBundle = await uwangApi.projectBundle(nextPid);
-      setBundle(nextBundle);
-    } catch (err) {
-      setError('Gagal memuat data proyek: ' + (err instanceof Error ? err.message : 'Error'));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const handleSelectProject = useCallback(
+    async (nextPid: string) => {
+      if (!nextPid) return;
+      setPid(nextPid);
+      storage.set(ACTIVE_PID_KEY, nextPid);
+      setBundle(EMPTY_BUNDLE);
+      setPage('home');
+      setAnimKey((k) => k + 1);
+      setLoading(true);
+      setError(null);
+      try {
+        const synced = await uwangService.sync(nextPid);
+        if (pidRef.current === nextPid) {
+          if (Array.isArray(synced.projects) && synced.projects.length > 0) {
+            setProjects(synced.projects);
+          }
+          setBundle(synced.bundle);
+        }
+      } catch (err) {
+        if (err instanceof UwangApiError && err.status === 401) {
+          resetSessionToAuth(err.message);
+          return;
+        }
+        setError('Gagal memuat data proyek: ' + (err instanceof Error ? err.message : 'Error'));
+      } finally {
+        setLoading(false);
+      }
+    },
+    [resetSessionToAuth],
+  );
 
   const askConfirm = useCallback(
     (
       message: string,
-      onConfirm: (values: Record<string, string | number | boolean>) => Promise<unknown>,
+      onConfirm: (values: Record<string, string | number | boolean | File | null>) => Promise<unknown>,
       label = 'Hapus',
       fields: SheetField[] = [],
     ) => {
@@ -212,7 +281,7 @@ export default function App() {
         danger: true,
         onSave: async (vals) => {
           await onConfirm(vals);
-          if (user) await refetch(user, pidRef.current);
+          if (user && getUwangToken()) await refetch(user, pidRef.current);
         },
       });
     },
@@ -275,8 +344,8 @@ export default function App() {
       const workerOpts = bundle.workers.map((w) => ({ value: w.id, label: w.name }));
 
       const wrap =
-        (fn: (v: Record<string, string | number | boolean>) => Promise<unknown>) =>
-        async (v: Record<string, string | number | boolean>) => {
+        (fn: (v: Record<string, string | number | boolean | File | null>) => Promise<unknown>) =>
+        async (v: Record<string, string | number | boolean | File | null>) => {
           await fn(v);
           await refetch(user, pidRef.current);
         };
@@ -292,17 +361,29 @@ export default function App() {
               sel('method', 'Metode bayar', PAYMENT_METHODS),
               dateField(),
               area(),
+              { n: 'receipt_file', l: 'Resi / Nota (opsional)', t: 'file', accept: 'image/*,.pdf' },
             ],
-            onSave: wrap((v) =>
-              uwangApi.addTx(user.id, activeProject!.id, activeProject!.wallet_id, 'income', {
+            onSave: wrap(async (v) => {
+              let receipt_url: string | undefined;
+              let receipt_id: string | undefined;
+              if (v.receipt_file instanceof File) {
+                const uploaded = await uwangService.uploadReceipt(v.receipt_file, {
+                  project_id: activeProject!.id,
+                });
+                receipt_url = uploaded.url;
+                receipt_id = uploaded.id;
+              }
+              await uwangService.addTx(activeProject!.id, activeProject!.wallet_id, 'income', {
                 amount: Number(v.amount),
                 category: String(v.category),
                 party: String(v.party),
                 method: String(v.method),
                 date: String(v.date),
                 note: String(v.note),
-              }),
-            ),
+                receipt_url,
+                receipt_id,
+              });
+            }),
           });
           return;
 
@@ -322,17 +403,29 @@ export default function App() {
               sel('method', 'Metode bayar', PAYMENT_METHODS),
               dateField(),
               area(),
+              { n: 'receipt_file', l: 'Resi / Nota (opsional)', t: 'file', accept: 'image/*,.pdf' },
             ],
-            onSave: wrap((v) =>
-              uwangApi.addTx(user.id, activeProject!.id, activeProject!.wallet_id, 'expense', {
+            onSave: wrap(async (v) => {
+              let receipt_url: string | undefined;
+              let receipt_id: string | undefined;
+              if (v.receipt_file instanceof File) {
+                const uploaded = await uwangService.uploadReceipt(v.receipt_file, {
+                  project_id: activeProject!.id,
+                });
+                receipt_url = uploaded.url;
+                receipt_id = uploaded.id;
+              }
+              await uwangService.addTx(activeProject!.id, activeProject!.wallet_id, 'expense', {
                 amount: Number(v.amount),
                 category: String(v.category),
                 party: String(v.party),
                 method: String(v.method),
                 date: String(v.date),
                 note: String(v.note),
-              }),
-            ),
+                receipt_url,
+                receipt_id,
+              });
+            }),
           });
           return;
 
@@ -351,7 +444,7 @@ export default function App() {
               { n: 'paid', l: 'Bayar menggunakan kas proyek', t: 'checkbox' },
             ],
             onSave: wrap((v) =>
-              uwangApi.matIn(user.id, activeProject!.id, activeProject!.wallet_id, {
+              uwangService.matIn(activeProject!.id, activeProject!.wallet_id, {
                 name: String(v.name),
                 category: String(v.category),
                 qty: Number(v.qty),
@@ -380,7 +473,7 @@ export default function App() {
               area(),
             ],
             onSave: wrap((v) =>
-              uwangApi.matOut(activeProject!.id, outType, {
+              uwangService.matOut(activeProject!.id, outType, {
                 material_id: String(v.material_id),
                 qty: Number(v.qty),
                 purpose: String(v.purpose),
@@ -406,7 +499,7 @@ export default function App() {
               { n: 'time', l: 'Jam', t: 'time', v: nowTime(), r: true },
             ],
             onSave: wrap((v) =>
-              uwangApi.pay(user.id, activeProject!.id, activeProject!.wallet_id, {
+              uwangService.pay(activeProject!.id, activeProject!.wallet_id, {
                 worker_id: String(v.worker_id),
                 amount: Number(v.amount),
                 method: String(v.method),
@@ -431,7 +524,7 @@ export default function App() {
               area(),
             ],
             onSave: wrap((v) =>
-              uwangApi.addReport(activeProject!.id, {
+              uwangService.addReport(activeProject!.id, {
                 date: String(v.date),
                 weather: String(v.weather),
                 crew: Number(v.crew),
@@ -453,7 +546,7 @@ export default function App() {
               { n: 'wage', l: 'Upah per minggu (Rp)', t: 'number' },
             ],
             onSave: wrap((v) =>
-              uwangApi.addWorker(activeProject!.id, {
+              uwangService.addWorker(activeProject!.id, {
                 name: String(v.name),
                 role: String(v.role),
                 wage: Number(v.wage),
@@ -470,7 +563,7 @@ export default function App() {
               { n: 'budget', l: 'Budget (Rp)', t: 'number' },
             ],
             onSave: async (v) => {
-              const newId = await uwangApi.addProject(user.id, {
+              const newId = await uwangService.addProject({
                 name: String(v.name),
                 budget: Number(v.budget),
               });
@@ -499,17 +592,44 @@ export default function App() {
               sel('method', 'Metode bayar', PAYMENT_METHODS, t.method),
               dateField(t.date),
               area('note', 'Catatan', t.note),
+              {
+                n: 'receipt_file',
+                l: 'Resi / Nota (opsional)',
+                t: 'file',
+                accept: 'image/*,.pdf',
+                v: t.receipt_url || '',
+              },
             ],
-            onSave: wrap((v) =>
-              uwangApi.editTx(t.id, {
+            onSave: wrap(async (v) => {
+              let receipt_url = t.receipt_url || undefined;
+              let receipt_id = t.receipt_id || undefined;
+              if (v.receipt_file instanceof File) {
+                const uploaded = await uwangService.uploadReceipt(v.receipt_file, {
+                  project_id: activeProject!.id,
+                  transaction_id: t.id,
+                });
+                receipt_url = uploaded.url;
+                receipt_id = uploaded.id;
+                await uwangService
+                  .saveReceipt({
+                    transaction_id: t.id,
+                    project_id: activeProject!.id,
+                    url: uploaded.url,
+                    file_name: v.receipt_file.name,
+                  })
+                  .catch(() => null);
+              }
+              await uwangService.editTx(t.id, {
                 amount: Number(v.amount),
                 category: String(v.category),
                 party: String(v.party),
                 method: String(v.method),
                 date: String(v.date),
                 note: String(v.note),
-              }),
-            ),
+                receipt_url,
+                receipt_id,
+              });
+            }),
           });
           return;
         }
@@ -530,7 +650,7 @@ export default function App() {
               { n: 'time', l: 'Jam', t: 'time', v: p.time, r: true },
             ],
             onSave: wrap((v) =>
-              uwangApi.editPay(p.id, {
+              uwangService.editPay(p.id, {
                 worker_id: String(v.worker_id),
                 amount: Number(v.amount),
                 method: String(v.method),
@@ -559,7 +679,7 @@ export default function App() {
               area('note', 'Keterangan', l.note || ''),
             ],
             onSave: wrap((v) =>
-              uwangApi.editLog(l.id, {
+              uwangService.editLog(l.id, {
                 qty: Number(v.qty),
                 price: isIn ? Number(v.price) : undefined,
                 party: String(v.party),
@@ -587,7 +707,7 @@ export default function App() {
               num('minimum_stock', 'Stok minimum', m.minimum_stock),
             ],
             onSave: wrap((v) =>
-              uwangApi.editMat(m.id, {
+              uwangService.editMat(m.id, {
                 name: String(v.name),
                 category: String(v.category),
                 unit: String(v.unit),
@@ -613,7 +733,7 @@ export default function App() {
               { n: 'wage', l: 'Upah per minggu (Rp)', t: 'number', v: w.wage },
             ],
             onSave: wrap((v) =>
-              uwangApi.editWorker(w.id, {
+              uwangService.editWorker(w.id, {
                 name: String(v.name),
                 role: String(v.role),
                 wage: Number(v.wage),
@@ -641,7 +761,7 @@ export default function App() {
               area('note', 'Catatan', r.note),
             ],
             onSave: wrap((v) =>
-              uwangApi.editReport(r.id, {
+              uwangService.editReport(r.id, {
                 date: String(v.date),
                 weather: String(v.weather),
                 crew: Number(v.crew),
@@ -668,7 +788,7 @@ export default function App() {
               { n: 'budget', l: 'Budget (Rp)', t: 'number', v: p.budget_amount },
             ],
             onSave: wrap((v) =>
-              uwangApi.editProject(p.id, {
+              uwangService.editProject(p.id, {
                 name: String(v.name),
                 budget: Number(v.budget),
               }),
@@ -738,10 +858,13 @@ export default function App() {
     const normalized: User = {
       id: loggedIn.id,
       username: loggedIn.username,
+      email: loggedIn.email,
+      email_verified: loggedIn.email_verified,
       display_name: loggedIn.display_name,
       role_title: loggedIn.role_title || 'Pengawas lapangan',
     };
     storage.set(SESSION_KEY, normalized);
+    setAuthMessage('');
     setUser(normalized);
     setPage('home');
     setAnimKey((k) => k + 1);
@@ -753,11 +876,11 @@ export default function App() {
     askConfirm(
       'Keluar dari UWANG?',
       async () => {
-        ApiAdapter.clearAuth();
-        setUser(null);
-        setProjects([]);
-        setPid(null);
-        setBundle(EMPTY_BUNDLE);
+        try {
+          await uwangService.logout();
+        } finally {
+          resetSessionToAuth('');
+        }
       },
       'Keluar',
     );
@@ -780,7 +903,7 @@ export default function App() {
       ],
       label: 'Simpan Profil',
       onSave: async (v) => {
-        const updated = await uwangApi.updateProfile(user.id, {
+        const updated = await uwangService.updateProfile({
           display_name: String(v.display_name),
           username: String(v.username),
           role_title: String(v.role_title),
@@ -796,6 +919,15 @@ export default function App() {
     setThemeOpen(true);
   };
 
+  const handleCloseThemeSettings = () => {
+    setThemeOpen(false);
+    applySavedTheme();
+    const saved = getSavedTheme();
+    if (saved && user && getUwangToken()) {
+      void uwangService.saveSettings(saved).catch(() => null);
+    }
+  };
+
   const handleOpenExport = () => {
     if (!activeProject) {
       showToast('Pilih atau buat proyek dulu', true);
@@ -807,7 +939,7 @@ export default function App() {
   if (!booted) return null;
 
   if (!user) {
-    return <AuthView onSuccess={handleAuthSuccess} />;
+    return <AuthView onSuccess={handleAuthSuccess} initialMessage={authMessage} />;
   }
 
   return (
@@ -866,7 +998,7 @@ export default function App() {
             onDeleteTx={(t: Transaction) =>
               askConfirm(
                 `Hapus transaksi ${t.category} senilai ${rp(t.amount)}? Saldo akan dihitung ulang.`,
-                () => uwangApi.delTx(activeProject!.id, t.id),
+                () => uwangService.delTx(activeProject!.id, t.id),
               )
             }
           />
@@ -881,13 +1013,13 @@ export default function App() {
             onDeleteMat={(m: MaterialItem) =>
               askConfirm(
                 `Hapus material ${m.name} beserta seluruh riwayatnya?`,
-                () => uwangApi.delMat(m.id),
+                () => uwangService.delMat(m.id),
               )
             }
             onDeleteLog={(l: MaterialTx) =>
               askConfirm(
                 'Hapus log ini? Stok akan dikoreksi otomatis.',
-                () => uwangApi.delLog(l.id),
+                () => uwangService.delLog(l.id),
               )
             }
           />
@@ -902,13 +1034,13 @@ export default function App() {
             onDeleteWorker={(w: Worker) =>
               askConfirm(
                 `Hapus pekerja ${w.name} beserta riwayat upahnya?`,
-                () => uwangApi.delWorker(w.id),
+                () => uwangService.delWorker(w.id),
               )
             }
             onDeletePay={(p: WorkerPayment, workerName: string) =>
               askConfirm(
                 `Hapus pembayaran upah ${workerName} senilai ${rp(p.amount)}? Saldo akan dihitung ulang.`,
-                () => uwangApi.delPay(p.id),
+                () => uwangService.delPay(p.id),
               )
             }
           />
@@ -922,7 +1054,7 @@ export default function App() {
             onDeleteReport={(r: DailyReport) =>
               askConfirm(
                 `Hapus laporan harian tanggal ${r.date}?`,
-                () => uwangApi.delReport(r.id),
+                () => uwangService.delReport(r.id),
               )
             }
           />
@@ -932,29 +1064,28 @@ export default function App() {
           <ProjectsPage
             projects={projects}
             activePid={pid}
-            simError={simError}
-            onToggleSimError={(checked) => {
-              setSimErr(checked);
-              setSimErrorState(checked);
-            }}
             onSelectProject={(id) => void handleSelectProject(id)}
             onOpenForm={openForm}
             onToggleStatus={(p: Project) => {
               const nextStatus = p.status === 'active' ? 'archived' : 'active';
               askConfirm(
                 `${p.status === 'active' ? 'Arsipkan' : 'Aktifkan kembali'} proyek ini?`,
-                () => uwangApi.setStatus(p.id, nextStatus),
+                () => uwangService.setStatus(p.id, nextStatus),
                 'Ya',
               );
             }}
             onDeleteProject={(p: Project) =>
               askConfirm(
                 'Hapus permanen proyek beserta seluruh datanya. Ketik HAPUS untuk lanjut.',
-                (v) => uwangApi.delProject(p.id, String(v.confirm || '')),
+                (v) => uwangService.delProject(p.id, String(v.confirm || '')),
                 'Hapus Permanen',
                 [{ n: 'confirm', l: 'Ketik HAPUS', t: 'text', r: true }],
               )
             }
+            onNotify={showToast}
+            onReload={async () => {
+              await refetch(user, pidRef.current);
+            }}
           />
         )}
       </AppShell>
@@ -981,10 +1112,7 @@ export default function App() {
 
       <ThemeSettingsView
         open={themeOpen}
-        onClose={() => {
-          setThemeOpen(false);
-          applySavedTheme();
-        }}
+        onClose={handleCloseThemeSettings}
       />
 
       <ExportView

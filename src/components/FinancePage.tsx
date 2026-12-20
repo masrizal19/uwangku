@@ -1,6 +1,8 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { FinanceFilter, FormKind, Project, Transaction, WorkerPayment } from '../types';
 import { rp, spawnRipple } from '../lib/store';
+import { resolveSafeMediaUrl } from '../lib/uwangApi';
+import { uwangService } from '../lib/uwangService';
 import { EmptyProjectCard } from './EmptyProjectCard';
 import { C, Icon } from './Icons';
 
@@ -32,6 +34,11 @@ export const FinancePage: React.FC<FinancePageProps> = ({
   onOpenForm,
   onDeleteTx,
 }) => {
+  const [previewUrl, setPreviewUrl] = useState<string>('');
+  const [previewTitle, setPreviewTitle] = useState<string>('');
+  const [loadingReceiptId, setLoadingReceiptId] = useState<string | null>(null);
+  const [receiptError, setReceiptError] = useState<string>('');
+
   if (!project) return <EmptyProjectCard onCreateProject={() => onOpenForm('project')} />;
 
   const q = searchQuery.toLowerCase();
@@ -42,6 +49,31 @@ export const FinancePage: React.FC<FinancePageProps> = ({
         (!q || `${t.category} ${t.party} ${t.note}`.toLowerCase().includes(q)),
     )
     .sort((a, b) => b.display_order - a.display_order);
+
+  const handleViewReceipt = async (t: Transaction) => {
+    setReceiptError('');
+    const direct = resolveSafeMediaUrl(t.receipt_url);
+    if (direct) {
+      setPreviewTitle(`${t.category}${t.party ? ` · ${t.party}` : ''}`);
+      setPreviewUrl(direct);
+      return;
+    }
+
+    setLoadingReceiptId(t.id);
+    try {
+      const rec = await uwangService.getReceipt(t.id);
+      if (rec?.url) {
+        setPreviewTitle(`${t.category}${t.party ? ` · ${t.party}` : ''}`);
+        setPreviewUrl(rec.url);
+      } else {
+        setReceiptError('Resi/nota belum tersedia untuk transaksi ini.');
+      }
+    } catch (err) {
+      setReceiptError(err instanceof Error ? err.message : 'Gagal memuat resi');
+    } finally {
+      setLoadingReceiptId(null);
+    }
+  };
 
   return (
     <>
@@ -59,11 +91,27 @@ export const FinancePage: React.FC<FinancePageProps> = ({
         ))}
       </div>
 
+      {receiptError && (
+        <div className="uwang-card uwang-errc" role="alert">
+          <Icon name="warn" color={C.r} size={18} />
+          <span>{receiptError}</span>
+          <span className="uwang-sp" />
+          <button
+            type="button"
+            className="uwang-btn ghost sm"
+            onClick={() => setReceiptError('')}
+          >
+            Tutup
+          </button>
+        </div>
+      )}
+
       <div className="uwang-card" style={{ ['--i' as string]: 1 }}>
         {filtered.length > 0 ? (
           filtered.map((t) => {
             const color = t.type === 'income' ? C.g : t.category === 'Upah Tukang' ? C.b : C.r;
             const linkedPay = pays.find((p) => p.id === t.reference_id);
+            const hasReceipt = Boolean(t.receipt_url || t.receipt_id);
             return (
               <div key={t.id} className="uwang-li">
                 <span className="uwang-sq" style={{ background: `${color}22` }}>
@@ -86,6 +134,17 @@ export const FinancePage: React.FC<FinancePageProps> = ({
                   {t.type === 'income' ? '+' : '-'}
                   {rp(t.amount)}
                 </span>
+                {hasReceipt && (
+                  <button
+                    type="button"
+                    className="uwang-btn ghost sm"
+                    disabled={loadingReceiptId === t.id}
+                    onPointerDown={spawnRipple}
+                    onClick={() => void handleViewReceipt(t)}
+                  >
+                    {loadingReceiptId === t.id ? '...' : 'Resi'}
+                  </button>
+                )}
                 <button
                   type="button"
                   className="uwang-btn ghost sm"
@@ -115,6 +174,46 @@ export const FinancePage: React.FC<FinancePageProps> = ({
           <small>Tidak ada transaksi.</small>
         )}
       </div>
+
+      {previewUrl && (
+        <div
+          className="uwang-sheet"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Resi ${previewTitle}`}
+        >
+          <div className="uwang-bd" onClick={() => setPreviewUrl('')} />
+          <div className="uwang-pn">
+            <div className="uwang-grab" />
+            <h3>Resi / Nota · {previewTitle}</h3>
+            <div style={{ margin: '12px 0 16px', textAlign: 'center' }}>
+              <img
+                src={previewUrl}
+                alt={`Resi ${previewTitle}`}
+                loading="lazy"
+                decoding="async"
+                style={{
+                  maxWidth: '100%',
+                  maxHeight: '60vh',
+                  borderRadius: 12,
+                  border: '1px solid var(--line)',
+                  objectFit: 'contain',
+                }}
+              />
+            </div>
+            <div className="uwang-row-end">
+              <button
+                type="button"
+                className="uwang-btn ghost"
+                onPointerDown={spawnRipple}
+                onClick={() => setPreviewUrl('')}
+              >
+                Tutup
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 };

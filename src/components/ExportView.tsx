@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { DailyReport, MaterialItem, Project, Transaction, Worker, WorkerPayment } from '../types';
 import { rp, spawnRipple } from '../lib/store';
+import { uwangService } from '../lib/uwangService';
 import { C, Icon } from './Icons';
 
 interface ExportViewProps {
@@ -26,13 +27,40 @@ export const ExportView: React.FC<ExportViewProps> = ({
   onClose,
   onNotify,
 }) => {
+  const [downloadingCsv, setDownloadingCsv] = useState(false);
+  const [downloadingBackup, setDownloadingBackup] = useState(false);
+
   if (!open || !project) return null;
 
   const inc = tx.filter((x) => x.type === 'income').reduce((a, x) => a + x.amount, 0);
   const exp = tx.filter((x) => x.type === 'expense').reduce((a, x) => a + x.amount, 0);
   const bal = inc - exp;
 
-  const handleDownloadCsv = () => {
+  const triggerDownload = (blob: Blob, filename: string) => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleDownloadCsv = async () => {
+    setDownloadingCsv(true);
+    const slug = project.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    try {
+      const serverBlob = await uwangService.exportProject(project.id, 'csv');
+      if (serverBlob instanceof Blob && serverBlob.size > 0) {
+        triggerDownload(serverBlob, `rekap-${slug}.csv`);
+        onNotify('Rekap CSV berhasil diunduh dari server');
+        return;
+      }
+    } catch {
+      // Fallback ke generasi CSV lokal dari data sinkronisasi
+    } finally {
+      setDownloadingCsv(false);
+    }
+
     const headers = ['Tanggal', 'Jam', 'Tipe', 'Kategori', 'Pihak', 'Metode', 'Nominal', 'Catatan'];
     const rows = [...tx]
       .sort((a, b) => b.display_order - a.display_order)
@@ -50,14 +78,25 @@ export const ExportView: React.FC<ExportViewProps> = ({
       .map((r) => r.map((cell) => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(','))
       .join('\n');
 
-    const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `rekap-${project.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    triggerDownload(new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8;' }), `rekap-${slug}.csv`);
     onNotify('Rekap CSV berhasil diunduh');
+  };
+
+  const handleDownloadBackup = async () => {
+    setDownloadingBackup(true);
+    try {
+      const data = await uwangService.downloadBackup(project.id);
+      const slug = project.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+      triggerDownload(
+        new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
+        `uwang-backup-${slug}.json`,
+      );
+      onNotify('Backup JSON berhasil diunduh');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Gagal mengunduh backup', true);
+    } finally {
+      setDownloadingBackup(false);
+    }
   };
 
   return (
@@ -76,6 +115,15 @@ export const ExportView: React.FC<ExportViewProps> = ({
         <button
           type="button"
           className="uwang-btn ghost sm"
+          disabled={downloadingBackup}
+          onPointerDown={spawnRipple}
+          onClick={() => void handleDownloadBackup()}
+        >
+          {downloadingBackup ? 'Menyiapkan...' : 'Backup JSON'}
+        </button>
+        <button
+          type="button"
+          className="uwang-btn ghost sm"
           onPointerDown={spawnRipple}
           onClick={() => window.print()}
         >
@@ -84,11 +132,12 @@ export const ExportView: React.FC<ExportViewProps> = ({
         <button
           type="button"
           className="uwang-btn pri sm"
+          disabled={downloadingCsv}
           onPointerDown={spawnRipple}
-          onClick={handleDownloadCsv}
+          onClick={() => void handleDownloadCsv()}
         >
           <Icon name="down" color="#fff" size={14} strokeWidth={2.2} />
-          Unduh CSV
+          {downloadingCsv ? 'Mengunduh...' : 'Unduh CSV'}
         </button>
       </div>
 
