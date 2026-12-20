@@ -460,19 +460,20 @@ export const uwangService = {
     v: { date: string; weather: string; crew: number; work: string; mats: string; issues: string; note: string },
     pid?: string,
   ) {
-    const validPid = pid ? pid.trim() : undefined;
-    return uwangApiClient.put(
-      '/sync.php',
-      { action: 'edit_report', id, ...(validPid ? { project_id: validPid } : {}), ...v },
-      { query: { action: 'edit_report', id, ...(validPid ? { project_id: validPid } : {}) } },
+    const validPid = requireProjectId(pid);
+    return uwangApiClient.post(
+      '/reports.php',
+      { action: 'update', id, project_id: validPid, ...v },
+      { query: { action: 'update', id, project_id: validPid } },
     );
   },
 
-  async delReport(id: string) {
-    return uwangApiClient.delete(
-      '/sync.php',
-      { action: 'del_report', id },
-      { query: { action: 'del_report', id } },
+  async delReport(id: string, pid?: string) {
+    const validPid = requireProjectId(pid);
+    return uwangApiClient.post(
+      '/reports.php',
+      { action: 'delete', id, project_id: validPid },
+      { query: { action: 'delete', id, project_id: validPid } },
     );
   },
 
@@ -616,20 +617,20 @@ export const uwangService = {
     pid?: string,
   ) {
     if (!(v.amount > 0)) throw new Error('Nominal harus lebih dari 0');
-    const validPid = pid ? pid.trim() : undefined;
-    return uwangApiClient.put(
+    const validPid = requireProjectId(pid);
+    return uwangApiClient.post(
       '/transactions.php',
-      { id, ...(validPid ? { project_id: validPid } : {}), ...v },
-      { query: { id, ...(validPid ? { project_id: validPid } : {}) } },
+      { action: 'update', id, project_id: validPid, ...v },
+      { query: { action: 'update', id, project_id: validPid } },
     );
   },
 
   async delTx(pid: string, id: string) {
     const validPid = requireProjectId(pid);
-    return uwangApiClient.delete(
+    return uwangApiClient.post(
       '/transactions.php',
-      { id, project_id: validPid },
-      { query: { id, project_id: validPid } },
+      { action: 'delete', id, project_id: validPid },
+      { query: { action: 'delete', id, project_id: validPid } },
     );
   },
 
@@ -738,16 +739,21 @@ export const uwangService = {
     pid?: string,
   ) {
     if (!v.name.trim() || !v.unit.trim()) throw new Error('Nama dan satuan wajib diisi');
-    const validPid = pid ? pid.trim() : undefined;
-    return uwangApiClient.put(
+    const validPid = requireProjectId(pid);
+    return uwangApiClient.post(
       '/materials.php',
-      { id, ...(validPid ? { project_id: validPid } : {}), ...v },
-      { query: { id, ...(validPid ? { project_id: validPid } : {}) } },
+      { action: 'update', id, project_id: validPid, ...v },
+      { query: { action: 'update', id, project_id: validPid } },
     );
   },
 
-  async delMat(id: string) {
-    return uwangApiClient.delete('/materials.php', { id }, { query: { id } });
+  async delMat(id: string, pid?: string) {
+    const validPid = requireProjectId(pid);
+    return uwangApiClient.post(
+      '/materials.php',
+      { action: 'delete', id, project_id: validPid },
+      { query: { action: 'delete', id, project_id: validPid } },
+    );
   },
 
   async editLog(
@@ -756,19 +762,20 @@ export const uwangService = {
     pid?: string,
   ) {
     if (!(v.qty > 0)) throw new Error('Jumlah harus lebih dari 0');
-    const validPid = pid ? pid.trim() : undefined;
-    return uwangApiClient.put(
+    const validPid = requireProjectId(pid);
+    return uwangApiClient.post(
       '/materials.php',
-      { action: 'update_log', id, log_id: id, ...(validPid ? { project_id: validPid } : {}), ...v },
-      { query: { action: 'update_log', log_id: id, ...(validPid ? { project_id: validPid } : {}) } },
+      { action: 'update_log', id, log_id: id, project_id: validPid, ...v },
+      { query: { action: 'update_log', log_id: id, project_id: validPid } },
     );
   },
 
-  async delLog(id: string) {
-    return uwangApiClient.delete(
+  async delLog(id: string, pid?: string) {
+    const validPid = requireProjectId(pid);
+    return uwangApiClient.post(
       '/materials.php',
-      { action: 'delete_log', id, log_id: id },
-      { query: { action: 'delete_log', log_id: id } },
+      { action: 'delete_log', id, log_id: id, project_id: validPid },
+      { query: { action: 'delete_log', log_id: id, project_id: validPid } },
     );
   },
 
@@ -800,16 +807,21 @@ export const uwangService = {
 
   async editWorker(id: string, v: { name: string; role: string; wage: number }, pid?: string) {
     if (!v.name.trim()) throw new Error('Nama wajib diisi');
-    const validPid = pid ? pid.trim() : undefined;
-    return uwangApiClient.put(
+    const validPid = requireProjectId(pid);
+    return uwangApiClient.post(
       '/workers.php',
-      { id, ...(validPid ? { project_id: validPid } : {}), ...v },
-      { query: { id, ...(validPid ? { project_id: validPid } : {}) } },
+      { action: 'update', id, project_id: validPid, ...v },
+      { query: { action: 'update', id, project_id: validPid } },
     );
   },
 
-  async delWorker(id: string) {
-    return uwangApiClient.delete('/workers.php', { id }, { query: { id } });
+  async delWorker(id: string, pid?: string) {
+    const validPid = requireProjectId(pid);
+    return uwangApiClient.post(
+      '/workers.php',
+      { action: 'delete', id, project_id: validPid },
+      { query: { action: 'delete', id, project_id: validPid } },
+    );
   },
 
   async pay(
@@ -832,19 +844,20 @@ export const uwangService = {
     pid?: string,
   ) {
     if (!(v.amount > 0)) throw new Error('Nominal harus lebih dari 0');
-    const validPid = pid ? pid.trim() : undefined;
-    return uwangApiClient.put(
+    const validPid = requireProjectId(pid);
+    return uwangApiClient.post(
       '/workers.php',
-      { action: 'update_payment', id, payment_id: id, ...(validPid ? { project_id: validPid } : {}), ...v },
-      { query: { action: 'update_payment', payment_id: id, ...(validPid ? { project_id: validPid } : {}) } },
+      { action: 'update_payment', id, payment_id: id, project_id: validPid, ...v },
+      { query: { action: 'update_payment', payment_id: id, project_id: validPid } },
     );
   },
 
-  async delPay(id: string) {
-    return uwangApiClient.delete(
+  async delPay(id: string, pid?: string) {
+    const validPid = requireProjectId(pid);
+    return uwangApiClient.post(
       '/workers.php',
-      { action: 'delete_payment', id, payment_id: id },
-      { query: { action: 'delete_payment', payment_id: id } },
+      { action: 'delete_payment', id, payment_id: id, project_id: validPid },
+      { query: { action: 'delete_payment', payment_id: id, project_id: validPid } },
     );
   },
 

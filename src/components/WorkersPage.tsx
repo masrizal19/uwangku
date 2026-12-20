@@ -208,7 +208,7 @@ export const WorkersPage: React.FC<WorkersPageProps> = ({
             disabled={busy}
             onPointerDown={spawnRipple}
             onClick={() =>
-              onBulkDeletePays(selectedList.map((id) => ({ id, kind: 'payment' })))
+              onBulkDeletePays(selectedList.map((id) => ({ id, kind: 'pay' })))
             }
           >
             <Icon name="trash" color="#fff" size={14} />

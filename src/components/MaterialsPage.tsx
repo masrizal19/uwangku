@@ -216,7 +216,7 @@ export const MaterialsPage: React.FC<MaterialsPageProps> = ({
             disabled={busy}
             onPointerDown={spawnRipple}
             onClick={() =>
-              onBulkDeleteLogs(selectedList.map((id) => ({ id, kind: 'material_log' })))
+              onBulkDeleteLogs(selectedList.map((id) => ({ id, kind: 'mlog' })))
             }
           >
             <Icon name="trash" color="#fff" size={14} />

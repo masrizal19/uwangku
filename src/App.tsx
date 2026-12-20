@@ -1184,12 +1184,20 @@ export default function App() {
             selectionVersion={selectionVersion}
             onFilterChange={setFilter}
             onOpenForm={openForm}
-            onDeleteTx={(t: Transaction) =>
+            onDeleteTx={(t: Transaction) => {
+              const linkedPay = t.reference_id
+                ? bundle.pays.find((p) => p.id === t.reference_id)
+                : undefined;
               askConfirm(
                 `Hapus transaksi ${t.category} senilai ${rp(t.amount)}? Saldo akan dihitung ulang.`,
-                () => uwangService.delTx((pidRef.current || activeProject?.id || '').trim(), t.id),
-              )
-            }
+                () => {
+                  const validPid = (pidRef.current || activeProject?.id || '').trim();
+                  return linkedPay
+                    ? uwangService.delPay(linkedPay.id, validPid)
+                    : uwangService.delTx(validPid, t.id);
+                },
+              );
+            }}
             onBulkDelete={handleBulkDelete}
             onResetProject={handleResetProjectFunds}
           />
@@ -1206,13 +1214,13 @@ export default function App() {
             onDeleteMat={(m: MaterialItem) =>
               askConfirm(
                 `Hapus material ${m.name} beserta seluruh riwayatnya?`,
-                () => uwangService.delMat(m.id),
+                () => uwangService.delMat(m.id, (pidRef.current || activeProject?.id || '').trim()),
               )
             }
             onDeleteLog={(l: MaterialTx) =>
               askConfirm(
                 'Hapus log ini? Stok akan dikoreksi otomatis.',
-                () => uwangService.delLog(l.id),
+                () => uwangService.delLog(l.id, (pidRef.current || activeProject?.id || '').trim()),
               )
             }
             onBulkDeleteLogs={handleBulkDelete}
@@ -1230,13 +1238,14 @@ export default function App() {
             onDeleteWorker={(w: Worker) =>
               askConfirm(
                 `Hapus pekerja ${w.name} beserta riwayat upahnya?`,
-                () => uwangService.delWorker(w.id),
+                () =>
+                  uwangService.delWorker(w.id, (pidRef.current || activeProject?.id || '').trim()),
               )
             }
             onDeletePay={(p: WorkerPayment, workerName: string) =>
               askConfirm(
                 `Hapus pembayaran upah ${workerName} senilai ${rp(p.amount)}? Saldo akan dihitung ulang.`,
-                () => uwangService.delPay(p.id),
+                () => uwangService.delPay(p.id, (pidRef.current || activeProject?.id || '').trim()),
               )
             }
             onBulkDeletePays={handleBulkDelete}
@@ -1251,7 +1260,8 @@ export default function App() {
             onDeleteReport={(r: DailyReport) =>
               askConfirm(
                 `Hapus laporan harian tanggal ${r.date}?`,
-                () => uwangService.delReport(r.id),
+                () =>
+                  uwangService.delReport(r.id, (pidRef.current || activeProject?.id || '').trim()),
               )
             }
           />

@@ -126,7 +126,17 @@ export const FinancePage: React.FC<FinancePageProps> = ({
 
   const handleBulkDeleteClick = () => {
     if (selectedInView.length === 0) return;
-    onBulkDelete(selectedInView.map((id) => ({ id, kind: 'transaction' })));
+    const items: BulkDeleteItem[] = selectedInView.map((id) => {
+      const row = tx.find((t) => t.id === id);
+      const linkedPay = row?.reference_id
+        ? pays.find((p) => p.id === row.reference_id)
+        : undefined;
+      if (linkedPay) {
+        return { id: linkedPay.id, kind: 'pay' };
+      }
+      return { id, kind: 'tx' };
+    });
+    onBulkDelete(items);
   };
 
   const handleViewReceipt = async (t: Transaction) => {
