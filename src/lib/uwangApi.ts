@@ -8,6 +8,14 @@ const RAW_BASE_URL =
 
 export const API_BASE_URL = String(RAW_BASE_URL).trim().replace(/\/+$/, '');
 
+const API_ORIGIN = API_BASE_URL.replace(/\/api$/i, '');
+const RAW_SCAN_MUTASI_URL = import.meta.env.VITE_SCAN_MUTASI_URL;
+export const SCAN_MUTASI_URL = (
+  RAW_SCAN_MUTASI_URL
+    ? String(RAW_SCAN_MUTASI_URL).trim()
+    : `${API_ORIGIN}/api/scan_mutasi.php`
+).replace(/\/+$/, '');
+
 export class UwangApiError extends Error {
   status: number;
   code?: string;

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef } from 'react';
 import { Project } from '../types';
 import { MUTASI_HTML_URL } from '../lib/theme';
-import { API_BASE_URL, getUwangToken } from '../lib/uwangApi';
+import { API_BASE_URL, SCAN_MUTASI_URL, getUwangToken } from '../lib/uwangApi';
 import { spawnRipple } from '../lib/store';
 
 interface MutasiScanViewProps {
@@ -30,6 +30,7 @@ export const MutasiScanView: React.FC<MutasiScanViewProps> = ({
       {
         type: 'uwang:mutasi-init',
         apiBase: API_BASE_URL,
+        scanMutasiUrl: SCAN_MUTASI_URL,
         token: getUwangToken(),
         activeProjectId: activePid || '',
         projects: projects.map((p) => ({

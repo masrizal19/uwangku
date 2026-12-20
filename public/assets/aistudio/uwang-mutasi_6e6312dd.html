@@ -105,9 +105,13 @@ const ACTIVE_PID_KEY='uwang_active_project';
 const LEGACY_PID_KEY='uwang_active';
 const MAX_FILE_BYTES=8*1024*1024;
 const MAX_FILES=8;
+const MAX_IMG_DIM=1600;
+const JPEG_QUALITY=0.82;
+const SCAN_DELAY_MS=800;
 const ALLOWED_TYPES=['image/jpeg','image/png','image/webp'];
 const ALLOWED_EXT=/\.(jpe?g|png|webp)$/i;
 const DEFAULT_API_BASE='https://api-uwangku.mkverse.my.id/api';
+const DEFAULT_SCAN_URL='https://api-uwangku.mkverse.my.id/api/scan_mutasi.php';
 
 const BASE_CATS=[
  'KAS OPERASIONAL','Termin','DP','Modal Awal',
@@ -127,6 +131,7 @@ const today=()=>ymd(new Date());
 
 const S={
  apiBase:DEFAULT_API_BASE,
+ scanUrl:DEFAULT_SCAN_URL,
  token:'',
  projects:[],
  activePid:'',
@@ -218,7 +223,14 @@ window.addEventListener('message',e=>{
  const d=e.data;
  if(!d||typeof d!=='object'||d.type!=='uwang:mutasi-init')return;
  if(typeof d.apiBase==='string'&&d.apiBase.trim()){
-  S.apiBase=d.apiBase.trim().replace(/\/+$/,'');
+  const cleaned=d.apiBase.trim().replace(/\/+$/,'');
+  S.apiBase=/\/api$/i.test(cleaned)?cleaned:cleaned+'/api';
+  if(!(typeof d.scanMutasiUrl==='string'&&d.scanMutasiUrl.trim())){
+   S.scanUrl=S.apiBase+'/scan_mutasi.php';
+  }
+ }
+ if(typeof d.scanMutasiUrl==='string'&&d.scanMutasiUrl.trim()){
+  S.scanUrl=d.scanMutasiUrl.trim().replace(/\/+$/,'');
  }
  if(typeof d.token==='string'&&d.token.trim()){
   S.token=d.token.trim();
@@ -257,6 +269,8 @@ function apiErrorMessage(res,json,fallback){
   if(typeof json.error==='string'&&json.error.trim())return json.error.trim();
  }
  if(res&&res.status===401)return 'Sesi login berakhir. Silakan masuk ulang di UWANG.';
+ if(res&&res.status===502)return '502 Bad Gateway (server AI sibuk/timeout). Coba kirim ulang.';
+ if(res&&res.status===504)return '504 Gateway Timeout (waktu proses habis). Coba kirim ulang.';
  if(res&&res.status)return `${fallback} (HTTP ${res.status})`;
  return fallback;
 }
@@ -574,6 +588,65 @@ function isValidImageFile(f){
  return mimeOk||extOk;
 }
 
+function toJpgName(name){
+ const clean=String(name||'mutasi').trim().replace(/\.[^.]+$/,'')||'mutasi';
+ return clean+'.jpg';
+}
+
+function loadImgElement(file){
+ return new Promise((resolve,reject)=>{
+  const u=URL.createObjectURL(file);
+  const img=new Image();
+  img.onload=()=>{URL.revokeObjectURL(u);resolve(img)};
+  img.onerror=()=>{URL.revokeObjectURL(u);reject(Error('Gambar tidak dapat dibaca browser'))};
+  img.src=u;
+ });
+}
+
+async function compressImage(file){
+ let src=null;
+ let w=0;
+ let h=0;
+ let closeBitmap=false;
+ try{
+  if(typeof createImageBitmap==='function'){
+   const bmp=await createImageBitmap(file);
+   src=bmp;w=bmp.width;h=bmp.height;closeBitmap=true;
+  }else{
+   const img=await loadImgElement(file);
+   src=img;w=img.naturalWidth||img.width;h=img.naturalHeight||img.height;
+  }
+ }catch(e){
+  const img=await loadImgElement(file);
+  src=img;w=img.naturalWidth||img.width;h=img.naturalHeight||img.height;
+ }
+
+ try{
+  if(!w||!h)throw Error('Dimensi gambar tidak valid');
+  const maxSide=Math.max(w,h);
+  const scale=maxSide>MAX_IMG_DIM?MAX_IMG_DIM/maxSide:1;
+  const tw=Math.max(1,Math.round(w*scale));
+  const th=Math.max(1,Math.round(h*scale));
+  const canvas=document.createElement('canvas');
+  canvas.width=tw;
+  canvas.height=th;
+  const ctx=canvas.getContext('2d');
+  if(!ctx)throw Error('Canvas tidak tersedia di browser');
+  // Isi latar putih agar gambar PNG/WEBP transparan tetap jelas saat jadi JPEG
+  ctx.fillStyle='#ffffff';
+  ctx.fillRect(0,0,tw,th);
+  ctx.drawImage(src,0,0,tw,th);
+  const blob=await new Promise((resolve,reject)=>{
+   canvas.toBlob(b=>b?resolve(b):reject(Error('Gagal mengompres gambar ke JPEG')),'image/jpeg',JPEG_QUALITY);
+  });
+  return {blob,name:toJpgName(file.name)};
+ }finally{
+  if(closeBitmap&&src&&typeof src.close==='function'){
+   try{src.close()}catch(e){}
+  }
+ }
+}
+
 function addFiles(fl){
  let added=0;
  for(const f of fl){
@@ -595,7 +668,7 @@ function addFiles(fl){
    name:f.name||'mutasi.jpg',
    url:URL.createObjectURL(f),
    state:'',
-   msg:''
+   msg:'Menunggu'
   });
   added++;
  }
@@ -649,29 +722,37 @@ async function readAll(){
   messages:[],
   failed:0
  };
+ // Tandai semua gambar sebagai Menunggu sebelum antrean berurutan dimulai
+ S.imgs.forEach(im=>{im.state='';im.msg='Menunggu'});
  paint();
 
  const pb=$('#pb');
  const pbi=$('#pb i');
  pb.classList.add('on');
- pbi.style.width='6%';
+ pbi.style.width='5%';
 
+ const failDetails=[];
  let anySuccess=false;
 
  try{
   for(let i=0;i<S.imgs.length;i++){
+   if(i>0){
+    // Jeda wajib 800ms antar gambar agar tidak memicu 502 Bad Gateway / rate-limit
+    await sleep(SCAN_DELAY_MS);
+   }
    const im=S.imgs[i];
    im.state='scan';
-   im.msg=`Mengirim ${i+1}/${S.imgs.length}…`;
+   im.msg='Memproses...';
    paintImgs();
    pbi.style.width=Math.max(8,Math.round((i/S.imgs.length)*100))+'%';
 
-   const fd=new FormData();
-   fd.append('project_id',pid);
-   fd.append('image',im.file,im.name);
-
    try{
-    const res=await fetch(S.apiBase+'/scan_mutasi.php',{
+    const {blob,name}=await compressImage(im.file);
+    const fd=new FormData();
+    fd.append('project_id',pid);
+    fd.append('image',blob,name);
+
+    const res=await fetch(S.scanUrl,{
      method:'POST',
      headers:authHeaders(true),
      body:fd
@@ -697,15 +778,17 @@ async function readAll(){
     S.rows.push(...items);
 
     im.state='done';
-    im.msg=`${ins} masuk · ${skp} dilewati`;
+    im.msg=`Berhasil (+${ins} masuk)`;
     anySuccess=true;
    }catch(err){
     console.error('scan_mutasi error',err);
+    const detail=err&&err.message?String(err.message):'Terjadi kesalahan jaringan';
     im.state='err';
-    im.msg=err.status===401?'Sesi habis':'Gagal';
+    im.msg=`Gagal: ${detail}`;
     S.summary.failed++;
-    S.err=err.message||'Gagal membaca gambar.';
-    if(err.status===401){
+    failDetails.push(`${im.name}: ${detail}`);
+    S.err=failDetails.join(' | ');
+    if(err&&err.status===401){
      setEngineStatus();
      break;
     }
@@ -717,17 +800,17 @@ async function readAll(){
   await sleep(250);
 
   if(anySuccess){
-   S.step=3;
-   await loadSaved(pid);
-   notifyParent('uwang:mutasi-updated',{
-    projectId:pid,
-    summary:S.summary
-   });
+   S.step=S.summary.failed?3:4;
+   // Auto-refresh Dashboard & data tersimpan hanya bila ada minimal 1 transaksi baru masuk
+   if(S.summary.inserted>0){
+    await loadSaved(pid);
+    notifyParent('uwang:mutasi-updated',{
+     projectId:pid,
+     summary:S.summary
+    });
+   }
    const sumMsg=`Scan selesai: ${S.summary.inserted} masuk DB, ${S.summary.skipped} dilewati`+(S.summary.failed?`, ${S.summary.failed} gagal`:'')+'.';
    toast(sumMsg,S.summary.failed>0&&S.summary.inserted===0);
-   if(!S.summary.failed){
-    S.step=4;
-   }
   }else{
    S.step=1;
    toast(S.err||'Tidak ada gambar yang berhasil dipindai.',1);
@@ -880,10 +963,10 @@ function paintSteps(){
 }
 
 function paintImgs(){
- $('#th').innerHTML=S.imgs.map(im=>`<div class="im ${im.state}" data-im="${im.id}"><img src="${im.url}" alt="${esc(im.name)}" loading="lazy" decoding="async">${S.busy?'':`<button class="x" type="button" onclick="rmImg('${im.id}')" aria-label="Hapus gambar">${ic('x',14,'#fff')}</button>`}${im.msg?`<div class="st">${esc(im.msg)}</div>`:''}</div>`).join('');
+ $('#th').innerHTML=S.imgs.map(im=>`<div class="im ${im.state}" data-im="${im.id}" title="${esc(im.msg||im.name)}"><img src="${im.url}" alt="${esc(im.name)}" loading="lazy" decoding="async">${S.busy?'':`<button class="x" type="button" onclick="rmImg('${im.id}')" aria-label="Hapus gambar">${ic('x',14,'#fff')}</button>`}${im.msg?`<div class="st" title="${esc(im.msg)}" style="word-break:break-word;max-height:58%;overflow:auto">${esc(im.msg)}</div>`:''}</div>`).join('');
  const b=$('#bread');
  b.disabled=!S.imgs.length||S.busy||!getCleanToken()||!S.activePid;
- b.textContent=S.busy?'Memindai ke server…':S.imgs.length?`Scan & Simpan ${S.imgs.length} gambar`:'Baca Mutasi';
+ b.textContent=S.busy?'Memproses antrean…':S.imgs.length?`Scan & Simpan ${S.imgs.length} gambar`:'Baca Mutasi';
  $('#er').textContent=S.err||'';
 }
 
