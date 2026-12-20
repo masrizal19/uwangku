@@ -10,6 +10,7 @@ import {
   PageKey,
   Project,
   ProjectBundle,
+  ServerNotificationItem,
   SheetConfig,
   SheetField,
   SheetSaveResult,
@@ -43,6 +44,11 @@ import {
   fetchWalletSummary,
   submitWalletAllocation,
 } from './lib/walletSummary';
+import {
+  fetchProjectNotifications,
+  loadReadNotificationIds,
+  saveReadNotificationIds,
+} from './lib/notifications';
 import { AppShell } from './components/AppShell';
 import { AuthView } from './components/AuthView';
 import { DashboardPage, getWorkerWeeklyStatus } from './components/DashboardPage';
@@ -50,6 +56,8 @@ import { FinancePage } from './components/FinancePage';
 import { C } from './components/Icons';
 import { MaterialsPage } from './components/MaterialsPage';
 import { MutasiScanView } from './components/MutasiScanView';
+import { NotificationDrawer } from './components/NotificationDrawer';
+import { QuickActionFab } from './components/QuickActionFab';
 import { RekapKeuanganView } from './components/RekapKeuanganView';
 import { ProjectsPage } from './components/ProjectsPage';
 import { ReportsPage } from './components/ReportsPage';
@@ -93,6 +101,12 @@ export default function App() {
   const [exportVersion, setExportVersion] = useState(0);
   const [selectionVersion, setSelectionVersion] = useState(0);
   const [walletSummary, setWalletSummary] = useState<WalletSummary | null>(null);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [serverNotifs, setServerNotifs] = useState<ServerNotificationItem[]>([]);
+  const [notifLoading, setNotifLoading] = useState(false);
+  const [notifSource, setNotifSource] = useState<'server' | 'fallback'>('fallback');
+  const [notifError, setNotifError] = useState<string | undefined>(undefined);
+  const [readNotifIds, setReadNotifIds] = useState<Set<string>>(() => new Set());
   const [actionBusy, setActionBusy] = useState(false);
   const [toastState, setToastState] = useState<{ msg: string; bad: boolean; id: number } | null>(
     null,
@@ -101,6 +115,7 @@ export default function App() {
   const toastTimerRef = useRef<number | null>(null);
   const pidRef = useRef<string | null>(null);
   const syncSeqRef = useRef(0);
+  const notifSeqRef = useRef(0);
   const inFlightRef = useRef(0);
   pidRef.current = pid;
 
@@ -119,6 +134,7 @@ export default function App() {
 
   const resetSessionToAuth = useCallback((notice = '') => {
     syncSeqRef.current += 1;
+    notifSeqRef.current += 1;
     clearUwangAuth();
     setActiveProjectId(null);
     pidRef.current = null;
@@ -127,6 +143,11 @@ export default function App() {
     setPid(null);
     setBundle(EMPTY_BUNDLE);
     setWalletSummary(null);
+    setNotifOpen(false);
+    setServerNotifs([]);
+    setNotifError(undefined);
+    setNotifSource('fallback');
+    setReadNotifIds(new Set());
     setError(null);
     setAuthMessage(notice);
   }, []);
@@ -325,6 +346,58 @@ export default function App() {
     };
   }, [user, pid, bundle.tx, exportVersion]);
 
+  const refreshNotifications = useCallback(
+    async (targetPid?: string | null) => {
+      const cleanPid = (targetPid !== undefined ? targetPid : pidRef.current)?.trim() || '';
+      if (!user || !cleanPid || !getUwangToken()) {
+        setServerNotifs([]);
+        setNotifError(undefined);
+        setNotifLoading(false);
+        return;
+      }
+      const seq = ++notifSeqRef.current;
+      setNotifLoading(true);
+      try {
+        const res = await fetchProjectNotifications(cleanPid, {
+          project: projects.find((p) => p.id === cleanPid),
+          tx: bundle.tx,
+          workers: bundle.workers,
+          pays: bundle.pays,
+          mats: bundle.mats,
+          reports: bundle.reports,
+          walletSummary,
+        });
+        if (seq !== notifSeqRef.current || pidRef.current?.trim() !== cleanPid) return;
+        setServerNotifs(res.items);
+        setNotifSource(res.source);
+        setNotifError(res.error);
+      } finally {
+        if (seq === notifSeqRef.current) {
+          setNotifLoading(false);
+        }
+      }
+    },
+    [user, projects, bundle, walletSummary],
+  );
+
+  useEffect(() => {
+    setReadNotifIds(loadReadNotificationIds(pid));
+  }, [pid]);
+
+  useEffect(() => {
+    if (!user || !pid || !getUwangToken()) {
+      setServerNotifs([]);
+      setNotifError(undefined);
+      return;
+    }
+    void refreshNotifications(pid);
+  }, [user, pid, exportVersion, refreshNotifications]);
+
+  const unreadNotifCount = useMemo(
+    () => serverNotifs.filter((item) => !readNotifIds.has(item.id)).length,
+    [serverNotifs, readNotifIds],
+  );
+
   const navigate = useCallback((next: PageKey) => {
     setPage(next);
     setAnimKey((k) => k + 1);
@@ -346,11 +419,15 @@ export default function App() {
       const cleanPid = nextPid.trim();
       if (!cleanPid) return;
       const seq = ++syncSeqRef.current;
+      notifSeqRef.current += 1;
       pidRef.current = cleanPid;
       setPid(cleanPid);
       setActiveProjectId(cleanPid);
       setBundle(EMPTY_BUNDLE);
       setWalletSummary(null);
+      setServerNotifs([]);
+      setNotifError(undefined);
+      setReadNotifIds(loadReadNotificationIds(cleanPid));
       setPage('home');
       setAnimKey((k) => k + 1);
       inFlightRef.current += 1;
@@ -1261,6 +1338,64 @@ export default function App() {
     [user, activeProject?.id, refetch],
   );
 
+  const handleOpenNotifications = useCallback(() => {
+    setNotifOpen(true);
+    void refreshNotifications(pidRef.current);
+  }, [refreshNotifications]);
+
+  const handleMarkAllNotifsRead = useCallback(() => {
+    const cleanPid = (pidRef.current || '').trim();
+    if (!cleanPid) return;
+    setReadNotifIds((prev) => {
+      const next = new Set(prev);
+      serverNotifs.forEach((it) => next.add(it.id));
+      saveReadNotificationIds(cleanPid, next);
+      return next;
+    });
+    showToast('Semua notifikasi ditandai dibaca');
+  }, [serverNotifs, showToast]);
+
+  const handleSelectNotificationItem = useCallback(
+    (item: ServerNotificationItem) => {
+      const cleanPid = (pidRef.current || item.project_id || '').trim();
+      if (cleanPid) {
+        setReadNotifIds((prev) => {
+          const next = new Set(prev);
+          next.add(item.id);
+          saveReadNotificationIds(cleanPid, next);
+          return next;
+        });
+      }
+      setNotifOpen(false);
+
+      const lowerTitle = item.title.toLowerCase();
+      if (item.group === 'income') {
+        setFilter('income');
+        navigate('fin');
+      } else if (item.group === 'wage') {
+        if (item.reference_id && bundle.workers.some((w) => w.id === item.reference_id)) {
+          openForm('wage', item.reference_id);
+        } else {
+          navigate('wrk');
+        }
+      } else if (item.group === 'wallet') {
+        if (item.target_bucket) {
+          openForm('allocate', item.target_bucket);
+        } else if (lowerTitle.includes('stok')) {
+          navigate('mat');
+        } else {
+          navigate('fin');
+        }
+      } else if (lowerTitle.includes('laporan harian')) {
+        openForm('report');
+      } else {
+        setFilter('expense');
+        navigate('fin');
+      }
+    },
+    [bundle.workers, navigate, openForm],
+  );
+
   if (isExportRoutePath()) {
     return <StandaloneExportPage />;
   }
@@ -1279,7 +1414,7 @@ export default function App() {
         projects={projects}
         activePid={pid}
         searchQuery={searchQuery}
-        notifCount={notifs.length}
+        notifCount={unreadNotifCount}
         loading={loading}
         error={error}
         animKey={animKey}
@@ -1287,6 +1422,7 @@ export default function App() {
         onSearch={handleSearch}
         onSelectProject={(id) => void handleSelectProject(id)}
         onOpenSettings={() => setSettingsOpen(true)}
+        onOpenNotifications={handleOpenNotifications}
         onOpenExport={handleOpenExport}
         onOpenMutasi={handleOpenMutasi}
         onCreateProject={() => openForm('project')}
@@ -1315,6 +1451,7 @@ export default function App() {
             onNavigate={navigate}
             onOpenForm={openForm}
             onAllocate={handleAllocate}
+            onOpenNotifications={handleOpenNotifications}
           />
         )}
 
@@ -1531,6 +1668,27 @@ export default function App() {
         onSynced={handleMutasiSynced}
         onClose={() => setMutasiOpen(false)}
       />
+
+      <NotificationDrawer
+        open={notifOpen}
+        projectName={activeProject?.name}
+        items={serverNotifs}
+        readIds={readNotifIds}
+        loading={notifLoading}
+        source={notifSource}
+        error={notifError}
+        onClose={() => setNotifOpen(false)}
+        onRefresh={() => void refreshNotifications(pidRef.current)}
+        onMarkAllRead={handleMarkAllNotifsRead}
+        onSelectItem={handleSelectNotificationItem}
+      />
+
+      {!mutasiOpen && !themeOpen && !settingsOpen && !sheetConfig && !notifOpen && (
+        <QuickActionFab
+          disabled={actionBusy}
+          onAction={(kind) => openForm(kind)}
+        />
+      )}
 
       {toastState && (
         <div

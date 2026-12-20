@@ -37,6 +37,7 @@ interface AppShellProps {
   onSearch: (q: string) => void;
   onSelectProject: (pid: string) => void;
   onOpenSettings: () => void;
+  onOpenNotifications: () => void;
   onOpenExport: () => void;
   onOpenMutasi: () => void;
   onCreateProject: () => void;
@@ -59,6 +60,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   onSearch,
   onSelectProject,
   onOpenSettings,
+  onOpenNotifications,
   onOpenExport,
   onOpenMutasi,
   onCreateProject,
@@ -138,10 +140,10 @@ export const AppShell: React.FC<AppShellProps> = ({
             className="uwang-ib"
             aria-label="Notifikasi"
             onPointerDown={spawnRipple}
-            onClick={() => onNavigate('home')}
+            onClick={onOpenNotifications}
           >
             <Icon name="bell" size={19} />
-            {notifCount > 0 && <span className="uwang-bdg">{notifCount}</span>}
+            {notifCount > 0 && <span className="uwang-bdg">{notifCount > 99 ? '99+' : notifCount}</span>}
           </button>
 
           <button type="button" className="uwang-us" onClick={onOpenSettings}>
@@ -163,35 +165,37 @@ export const AppShell: React.FC<AppShellProps> = ({
         <div className="uwang-hd">
           <h1>{PAGE_TITLES[page]}</h1>
           <div className="uwang-hr">
-            <select
-              className="uwang-sel"
-              aria-label="Proyek Aktif"
-              value={activePid || ''}
-              onChange={(e) => {
-                if (e.target.value) onSelectProject(e.target.value);
-              }}
-            >
-              {projects.length > 0 ? (
-                projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                    {p.status !== 'active' ? ' (arsip)' : ''}
-                  </option>
-                ))
-              ) : (
-                <option value="">Belum ada proyek</option>
-              )}
-            </select>
+            <div className="uwang-proj-pick">
+              <select
+                className="uwang-sel"
+                aria-label="Proyek Aktif"
+                value={activePid || ''}
+                onChange={(e) => {
+                  if (e.target.value) onSelectProject(e.target.value);
+                }}
+              >
+                {projects.length > 0 ? (
+                  projects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                      {p.status !== 'active' ? ' (arsip)' : ''}
+                    </option>
+                  ))
+                ) : (
+                  <option value="">Belum ada proyek</option>
+                )}
+              </select>
 
-            <button
-              type="button"
-              className="uwang-inf"
-              title="Info Proyek"
-              aria-label="Info Proyek"
-              onClick={onProjectInfo}
-            >
-              <Icon name="info" size={14} strokeWidth={2} />
-            </button>
+              <button
+                type="button"
+                className="uwang-inf"
+                title="Info Proyek"
+                aria-label="Info Proyek"
+                onClick={onProjectInfo}
+              >
+                <Icon name="info" size={14} strokeWidth={2} />
+              </button>
+            </div>
 
             <button
               type="button"

@@ -31,6 +31,7 @@ interface DashboardPageProps {
   onNavigate: (page: PageKey) => void;
   onOpenForm: (kind: FormKind, arg?: string) => void;
   onAllocate: (bucket: WalletBucket) => void;
+  onOpenNotifications: () => void;
 }
 
 export const getWorkerWeeklyStatus = (
@@ -57,6 +58,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   onNavigate,
   onOpenForm,
   onAllocate,
+  onOpenNotifications,
 }) => {
   const [barWidth, setBarWidth] = useState(0);
 
@@ -186,7 +188,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           <div className="uwang-nh">
             <Icon name="bell" color="#6b7694" size={18} />
             <span>Notifikasi</span>
-            <button type="button" onClick={() => onNavigate('fin')}>
+            <button type="button" onClick={onOpenNotifications}>
               Lihat semua
             </button>
           </div>
@@ -212,7 +214,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
       <div className="uwang-stats">
         {stats.map((st) => (
-          <div key={st.key} className="uwang-card uwang-st" style={{ ['--i' as string]: st.i }}>
+          <div key={st.key} className={`uwang-card uwang-st uwang-st-${st.key}`} style={{ ['--i' as string]: st.i }}>
             <div className="t2">
               <Icon name={st.icon} color={st.color} size={32} strokeWidth={1.7} />
               <button

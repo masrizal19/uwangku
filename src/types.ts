@@ -261,6 +261,21 @@ export interface NotifItem {
   action: () => void;
 }
 
+export type NotificationGroup = 'income' | 'payment' | 'wage' | 'wallet';
+
+export interface ServerNotificationItem {
+  id: string;
+  project_id: string;
+  group: NotificationGroup;
+  title: string;
+  description: string;
+  amount?: number;
+  timestamp?: string;
+  severity?: 'ok' | 'warn' | 'bad' | 'info';
+  target_bucket?: WalletBucket;
+  reference_id?: string;
+}
+
 export type IconName =
   | 'grid'
   | 'wallet'

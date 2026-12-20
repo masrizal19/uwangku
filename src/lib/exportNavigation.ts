@@ -119,7 +119,8 @@ export async function exportApiFetch<T = Record<string, unknown>>(
     | 'scale.php'
     | 'download.php'
     | 'wallet_summary.php'
-    | 'allocate.php',
+    | 'allocate.php'
+    | 'notifications.php',
   opts: {
     method?: 'GET' | 'POST';
     query?: Record<string, string | number | undefined | null>;
@@ -251,6 +252,11 @@ export const exportApi = {
     exportApiFetch<Record<string, unknown>>('allocate.php', {
       method: 'POST',
       body: payload,
+    }),
+  getNotifications: (projectId: string) =>
+    exportApiFetch<Record<string, unknown>>('notifications.php', {
+      method: 'GET',
+      query: { project_id: projectId },
     }),
 };
 
