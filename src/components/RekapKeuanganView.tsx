@@ -9,6 +9,8 @@ import {
   RekapCategoryKey,
   RekapPeriodMode,
   Transaction,
+  WalletBucket,
+  WalletSummary,
   Worker,
   WorkerPayment,
 } from '../types';
@@ -31,8 +33,9 @@ import {
   resolvePeriodRange,
   resolveProjectStartDate,
 } from '../lib/rekapUtils';
-import { rp, storage } from '../lib/store';
+import { rp, spawnRipple, storage } from '../lib/store';
 import { uwangService } from '../lib/uwangService';
+import { computeWalletSummaryFromTx } from '../lib/walletSummary';
 import { ExportKind, ExportPeriod, navigateToExport } from '../lib/exportNavigation';
 import { EmptyProjectCard } from './EmptyProjectCard';
 import { C, Icon } from './Icons';
@@ -45,11 +48,24 @@ interface RekapKeuanganViewProps {
   workers: Worker[];
   pays: WorkerPayment[];
   reports: DailyReport[];
+  walletSummary?: WalletSummary | null;
+  searchQuery?: string;
   exportVersion?: number;
   onRefresh: () => Promise<void>;
   onOpenForm: (kind: FormKind, arg?: string) => void;
+  onAllocate?: (bucket: WalletBucket) => void;
+  onSearchChange?: (q: string) => void;
   onNotify: (msg: string, bad?: boolean) => void;
 }
+
+type SortMode = 'new' | 'old' | 'big' | 'small' | 'manual';
+
+const SORT_OPTIONS: { value: Exclude<SortMode, 'manual'>; label: string }[] = [
+  { value: 'new', label: 'Terbaru dulu' },
+  { value: 'old', label: 'Terlama dulu' },
+  { value: 'big', label: 'Nominal terbesar' },
+  { value: 'small', label: 'Nominal terkecil' },
+];
 
 const LOG_LABELS: Record<MaterialTx['type'], string> = {
   in: 'Masuk',
@@ -58,14 +74,31 @@ const LOG_LABELS: Record<MaterialTx['type'], string> = {
 };
 
 const ORDER_STORAGE_PREFIX = 'uwang_tx_order_';
+const GS_URL_STORAGE_KEY = 'uwang_gs';
 
-function sortTxDefault(a: Transaction, b: Transaction, orderMap: Record<string, number>): number {
-  const oa = orderMap[a.id] ?? a.display_order ?? 0;
-  const ob = orderMap[b.id] ?? b.display_order ?? 0;
-  if (ob !== oa) return ob - oa;
-  const da = `${a.date || ''} ${a.time || ''}`;
-  const db = `${b.date || ''} ${b.time || ''}`;
-  return db.localeCompare(da);
+function sortTransactions(
+  list: Transaction[],
+  sortMode: SortMode,
+  orderMap: Record<string, number>,
+): Transaction[] {
+  const copy = [...list];
+  return copy.sort((a, b) => {
+    if (sortMode === 'manual') {
+      const oa = orderMap[a.id] ?? a.display_order ?? 0;
+      const ob = orderMap[b.id] ?? b.display_order ?? 0;
+      if (ob !== oa) return ob - oa;
+    } else if (sortMode === 'old') {
+      const cmp = `${a.date || ''} ${a.time || ''}`.localeCompare(`${b.date || ''} ${b.time || ''}`);
+      if (cmp !== 0) return cmp;
+    } else if (sortMode === 'big') {
+      const diff = (Number(b.amount) || 0) - (Number(a.amount) || 0);
+      if (diff !== 0) return diff;
+    } else if (sortMode === 'small') {
+      const diff = (Number(a.amount) || 0) - (Number(b.amount) || 0);
+      if (diff !== 0) return diff;
+    }
+    return `${b.date || ''} ${b.time || ''}`.localeCompare(`${a.date || ''} ${a.time || ''}`);
+  });
 }
 
 function getLocalOrderMap(pid: string): Record<string, number> {
@@ -78,6 +111,49 @@ function saveLocalOrderMap(pid: string, map: Record<string, number>): void {
   storage.set(`${ORDER_STORAGE_PREFIX}${pid}`, map);
 }
 
+const AnimatedCurrency: React.FC<{ value: number }> = ({ value }) => {
+  const target = Math.round(Number(value) || 0);
+  const [display, setDisplay] = useState(target);
+  const prevRef = useRef(0);
+
+  useEffect(() => {
+    const reduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) {
+      prevRef.current = target;
+      setDisplay(target);
+      return;
+    }
+    const from = prevRef.current;
+    prevRef.current = target;
+    if (from === target) {
+      setDisplay(target);
+      return;
+    }
+    let raf = 0;
+    const start = performance.now();
+    const tick = (now: number) => {
+      const x = Math.min(1, (now - start) / 700);
+      const eased = 1 - Math.pow(1 - x, 3);
+      setDisplay(Math.round(from + (target - from) * eased));
+      if (x < 1) {
+        raf = requestAnimationFrame(tick);
+      }
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [target]);
+
+  return (
+    <>
+      {display < 0 ? '-' : ''}
+      {rp(Math.abs(display))}
+    </>
+  );
+};
+
 export const RekapKeuanganView: React.FC<RekapKeuanganViewProps> = ({
   project,
   tx,
@@ -86,9 +162,13 @@ export const RekapKeuanganView: React.FC<RekapKeuanganViewProps> = ({
   workers,
   pays,
   reports,
+  walletSummary,
+  searchQuery = '',
   exportVersion = 0,
   onRefresh,
   onOpenForm,
+  onAllocate,
+  onSearchChange,
   onNotify,
 }) => {
   const [periodMode, setPeriodMode] = useState<RekapPeriodMode>('all');
@@ -96,8 +176,10 @@ export const RekapKeuanganView: React.FC<RekapKeuanganViewProps> = ({
   const [customStart, setCustomStart] = useState<string>('');
   const [customEnd, setCustomEnd] = useState<string>('');
   const [categoryFilter, setCategoryFilter] = useState<RekapCategoryKey>('all');
-  const [searchText, setSearchText] = useState<string>('');
+  const [localSearch, setLocalSearch] = useState<string>(searchQuery);
   const [viewMode, setViewMode] = useState<'tree' | 'table'>('tree');
+  const [sortMode, setSortMode] = useState<SortMode>('new');
+  const [sortMenuOpen, setSortMenuOpen] = useState(false);
 
   const [isReordering, setIsReordering] = useState(false);
   const [draftOrderIds, setDraftOrderIds] = useState<string[]>([]);
@@ -107,20 +189,51 @@ export const RekapKeuanganView: React.FC<RekapKeuanganViewProps> = ({
 
   const [exportingExcel, setExportingExcel] = useState(false);
   const [exportingCsv, setExportingCsv] = useState(false);
-  const [syncingSheets, setSyncingSheets] = useState(false);
-  const [sheetsReady, setSheetsReady] = useState(false);
+  const [sheetsOpen, setSheetsOpen] = useState(false);
+  const [sheetsUrl, setSheetsUrl] = useState<string>(() => {
+    try {
+      return localStorage.getItem(GS_URL_STORAGE_KEY) || '';
+    } catch {
+      return '';
+    }
+  });
+  const [sheetsSending, setSheetsSending] = useState(false);
+  const [sheetsErr, setSheetsErr] = useState('');
   const [collapsedNodes, setCollapsedNodes] = useState<Set<string>>(() => new Set());
   const autoInitRef = useRef<string>('');
+  const sortWrapRef = useRef<HTMLDivElement | null>(null);
 
-  // Load saved fallback order per project
   useEffect(() => {
-    setLocalOrderMap(project?.id ? getLocalOrderMap(project.id) : {});
+    setLocalSearch(searchQuery);
+  }, [searchQuery]);
+
+  useEffect(() => {
+    const pid = project?.id || '';
+    setLocalOrderMap(pid ? getLocalOrderMap(pid) : {});
     setIsReordering(false);
     setDraftOrderIds([]);
-    setSheetsReady(false);
+    setSortMenuOpen(false);
   }, [project?.id, exportVersion]);
 
-  // Smart default: if current month has NO data while project has transactions, default to 'all'
+  useEffect(() => {
+    if (!sortMenuOpen) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (sortWrapRef.current && !sortWrapRef.current.contains(e.target as Node)) {
+        setSortMenuOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSortMenuOpen(false);
+    };
+    document.addEventListener('click', onDocClick);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('click', onDocClick);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [sortMenuOpen]);
+
+  // Smart default: 'month' when current month has data, else 'all'
   useEffect(() => {
     if (!project?.id) return;
     if (autoInitRef.current === project.id) return;
@@ -173,7 +286,7 @@ export const RekapKeuanganView: React.FC<RekapKeuanganViewProps> = ({
     [periodMode, project, tx, selectedWeek, customStart, customEnd],
   );
 
-  // Period-filtered transactions (for 5 cards + counts)
+  // Period-filtered transactions
   const periodTx = useMemo(
     () => tx.filter((t) => isDateInRange(t.date, periodRange)),
     [tx, periodRange],
@@ -181,8 +294,8 @@ export const RekapKeuanganView: React.FC<RekapKeuanganViewProps> = ({
 
   // Period + Category + Search filtered transactions
   const filteredTx = useMemo(() => {
-    const q = searchText.trim().toLowerCase();
-    return periodTx
+    const q = localSearch.trim().toLowerCase();
+    const matched = periodTx
       .filter((t) => matchesRekapCategory(t, categoryFilter))
       .filter((t) => {
         if (!q) return true;
@@ -190,11 +303,10 @@ export const RekapKeuanganView: React.FC<RekapKeuanganViewProps> = ({
         return `${t.category} ${meta.label} ${t.party} ${t.note} ${t.method} ${t.date}`
           .toLowerCase()
           .includes(q);
-      })
-      .sort((a, b) => sortTxDefault(a, b, localOrderMap));
-  }, [periodTx, categoryFilter, searchText, localOrderMap]);
+      });
+    return sortTransactions(matched, sortMode, localOrderMap);
+  }, [periodTx, categoryFilter, localSearch, sortMode, localOrderMap]);
 
-  // Apply draft ordering while reordering
   const orderedTx = useMemo(() => {
     if (!isReordering || draftOrderIds.length === 0) return filteredTx;
     const byId = new Map(filteredTx.map((t) => [t.id, t]));
@@ -213,10 +325,37 @@ export const RekapKeuanganView: React.FC<RekapKeuanganViewProps> = ({
     return placed;
   }, [filteredTx, isReordering, draftOrderIds]);
 
-  // 5 Summary Cards strictly from uwang_transactions (ANTI-DOUBLE COUNTING)
-  const summary = useMemo(() => computeRekapSummary(filteredTx), [filteredTx]);
+  const wallet = useMemo(() => {
+    const pid = project?.id || '';
+    if (walletSummary && walletSummary.project_id === pid) {
+      return walletSummary;
+    }
+    return computeWalletSummaryFromTx(pid, tx);
+  }, [walletSummary, project?.id, tx]);
 
-  // Summary Panel 1: Upah Tenaga Kerja (LEFT JOIN workers; fallback parsed wage tx when pays empty)
+  // 5 Summary KPI Cards strictly from uwang_transactions (Anti-Double Counting)
+  const summary = useMemo(() => {
+    const computed = computeRekapSummary(filteredTx);
+    if (
+      periodMode === 'all' &&
+      categoryFilter === 'all' &&
+      !localSearch.trim() &&
+      walletSummary &&
+      walletSummary.project_id === project?.id &&
+      walletSummary.source === 'server'
+    ) {
+      return {
+        ...computed,
+        income: walletSummary.total_income,
+        expense: walletSummary.total_expense,
+        wage: walletSummary.wage_expense,
+        balance: walletSummary.remaining_balance,
+      };
+    }
+    return computed;
+  }, [filteredTx, periodMode, categoryFilter, localSearch, walletSummary, project?.id]);
+
+  // Summary Panel 1: Upah Tenaga Kerja
   const filteredPays = useMemo(
     () => pays.filter((p) => isDateInRange(p.date, periodRange)),
     [pays, periodRange],
@@ -257,6 +396,13 @@ export const RekapKeuanganView: React.FC<RekapKeuanganViewProps> = ({
         .sort((a, b) => (b.date || '').localeCompare(a.date || '')),
     [mlog, periodRange],
   );
+
+  const uniqueMaterialCount = useMemo(() => {
+    const names = new Set<string>();
+    filteredMlog.forEach((l) => names.add((l.name || '').trim().toLowerCase()));
+    if (names.size > 0) return names.size;
+    return mats.length;
+  }, [filteredMlog, mats.length]);
 
   // Summary Panel 3: Laporan Harian Proyek
   const filteredReports = useMemo(
@@ -316,26 +462,29 @@ export const RekapKeuanganView: React.FC<RekapKeuanganViewProps> = ({
       dMap.get(cleanDate)!.push(t);
     }
 
+    const asc = sortMode === 'old';
     const out: YearGroup[] = [];
-    const sortedYears = Array.from(yearsMap.keys()).sort((a, b) => b.localeCompare(a));
+    const sortedYears = Array.from(yearsMap.keys()).sort((a, b) =>
+      asc ? a.localeCompare(b, undefined, { numeric: true }) : b.localeCompare(a, undefined, { numeric: true }),
+    );
     for (const year of sortedYears) {
       const mMap = yearsMap.get(year)!;
       const months: MonthGroup[] = [];
-      const sortedMonths = Array.from(mMap.keys()).sort((a, b) => b - a);
+      const sortedMonths = Array.from(mMap.keys()).sort((a, b) => (asc ? a - b : b - a));
       for (const monthNum of sortedMonths) {
         const wMap = mMap.get(monthNum)!;
         const weeks: WeekGroup[] = [];
-        const sortedWeeks = Array.from(wMap.keys()).sort((a, b) => b - a);
+        const sortedWeeks = Array.from(wMap.keys()).sort((a, b) => (asc ? a - b : b - a));
         for (const week of sortedWeeks) {
           const dMap = wMap.get(week)!;
           const dates: DateGroup[] = Array.from(dMap.keys())
-            .sort((a, b) => b.localeCompare(a))
+            .sort((a, b) => (asc ? a.localeCompare(b) : b.localeCompare(a)))
             .map((date) => ({
               key: `${year}-${monthNum}-${week}-${date}`,
               date,
               label:
                 date === '0000-01-01'
-                  ? 'Tanpa Tanggal'
+                  ? 'TANPA TANGGAL'
                   : formatIndoDate(date).toUpperCase(),
               items: dMap.get(date)!,
             }));
@@ -355,13 +504,18 @@ export const RekapKeuanganView: React.FC<RekapKeuanganViewProps> = ({
       out.push({ key: `y-${year}`, year, months });
     }
     return out;
-  }, [orderedTx, projectStartDate]);
+  }, [orderedTx, projectStartDate, sortMode]);
 
   if (!project) {
     return <EmptyProjectCard onCreateProject={() => onOpenForm('project')} />;
   }
 
   const slug = project.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+
+  const handleSearchInput = (val: string) => {
+    setLocalSearch(val);
+    if (onSearchChange) onSearchChange(val);
+  };
 
   const toggleCollapse = (nodeKey: string) => {
     setCollapsedNodes((prev) => {
@@ -372,12 +526,13 @@ export const RekapKeuanganView: React.FC<RekapKeuanganViewProps> = ({
     });
   };
 
-  // Reorder Handlers
-  const handleStartReorder = () => {
+  const handleStartManualReorder = () => {
+    setSortMenuOpen(false);
     if (filteredTx.length < 2) {
-      onNotify('Minimal 2 transaksi untuk mengatur urutan', true);
+      onNotify('Minimal 2 transaksi untuk mengatur urutan manual', true);
       return;
     }
+    setSortMode('manual');
     setDraftOrderIds(filteredTx.map((t) => t.id));
     setIsReordering(true);
     setViewMode('table');
@@ -429,22 +584,19 @@ export const RekapKeuanganView: React.FC<RekapKeuanganViewProps> = ({
       await onRefresh();
       setIsReordering(false);
       setDraftOrderIds([]);
-      onNotify('Urutan transaksi berhasil disimpan ke server');
+      onNotify('Urutan transaksi berhasil disimpan');
     } catch {
-      // Simpan urutan secara lokal jika endpoint backend belum mendukung action 'reorder'
       setLocalOrderMap(nextMap);
       saveLocalOrderMap(project.id, nextMap);
       setIsReordering(false);
       setDraftOrderIds([]);
-      onNotify(
-        'Urutan disimpan lokal (backend transactions.php belum mendukung action reorder).',
-      );
+      onNotify('Urutan disimpan lokal di perangkat ini');
     } finally {
       setSavingOrder(false);
     }
   };
 
-  // Export 1: Full-page Export & Cetak (tanpa iframe / modal)
+  // Native Full-Page Export (tanpa iframe)
   const buildExportQueryPayload = (kind: ExportKind) => {
     const mappedPeriod: ExportPeriod =
       periodMode === 'all' ? 'all' : periodMode === 'month' ? 'month' : 'range';
@@ -455,7 +607,7 @@ export const RekapKeuanganView: React.FC<RekapKeuanganViewProps> = ({
       from: mappedPeriod === 'range' ? periodRange.start || customStart || '' : '',
       to: mappedPeriod === 'range' ? periodRange.end || customEnd || '' : '',
       mode: 'rekap' as const,
-      wk: 'all',
+      wk: periodMode === 'project_week' ? String(selectedWeek) : 'all',
     };
   };
 
@@ -471,197 +623,122 @@ export const RekapKeuanganView: React.FC<RekapKeuanganViewProps> = ({
     });
   };
 
-  // Export 2: Real 5-Sheet .xlsx in Browser
+  const buildSheetsMatrices = () => {
+    const mutHeader = [
+      'No',
+      'Tanggal',
+      'Jam',
+      'Tipe',
+      'Kategori',
+      'Pihak',
+      'Keterangan',
+      'Jumlah (Rp)',
+    ];
+    const mut = [
+      mutHeader,
+      ...orderedTx.map((t, i) => [
+        i + 1,
+        t.date || '',
+        t.time || '',
+        t.type === 'income' ? 'Dana Masuk' : 'Pengeluaran',
+        t.category || '',
+        t.party || '-',
+        t.note || '-',
+        t.type === 'income' ? Number(t.amount) || 0 : -(Number(t.amount) || 0),
+      ]),
+    ];
+
+    const upah = [
+      ['No', 'Tanggal', 'Pekerja', 'Posisi', 'Metode', 'Jumlah (Rp)'],
+      ...(filteredPays.length > 0
+        ? filteredPays.map((p, i) => {
+            const w = workers.find((x) => x.id === p.worker_id);
+            return [
+              i + 1,
+              p.date || '',
+              (w?.name || p.worker_name || p.note || '-').trim(),
+              (w?.role || p.worker_role || 'Tukang').trim(),
+              p.method || 'Tunai',
+              Number(p.amount) || 0,
+            ];
+          })
+        : periodTx
+            .filter((t) => t.type === 'expense' && isWageTxCategory(t.category))
+            .map((t, i) => [
+              i + 1,
+              t.date || '',
+              t.party || t.note || 'Tukang',
+              'Upah Tukang',
+              t.method || 'Tunai',
+              Number(t.amount) || 0,
+            ])),
+    ];
+
+    const mat = [
+      ['No', 'Tanggal', 'Jenis', 'Material', 'Jumlah', 'Satuan', 'Harga satuan', 'Total (Rp)'],
+      ...filteredMlog.map((l, i) => [
+        i + 1,
+        l.date || '',
+        LOG_LABELS[l.type],
+        l.name,
+        Number(l.qty) || 0,
+        l.unit || '',
+        Number(l.price) || 0,
+        (Number(l.qty) || 0) * (Number(l.price) || 0),
+      ]),
+    ];
+
+    const lap = [
+      ['Tanggal', 'Cuaca', 'Jumlah tukang', 'Pekerjaan', 'Kendala'],
+      ...filteredReports.map((r) => [
+        r.date || '',
+        r.weather || '-',
+        Number(r.crew) || 0,
+        r.work || '-',
+        r.issues || '-',
+      ]),
+    ];
+
+    const sum = [
+      ['REKAP KEUANGAN PROYEK'],
+      ['Proyek', project.name],
+      ['Periode', periodRange.periodLabel],
+      ['Rentang Tanggal', periodRange.rangeLabel],
+      [],
+      ['Dana Masuk', summary.income],
+      ['Pengeluaran', summary.expense],
+      ['Upah Tukang', summary.wage],
+      ['Bahan / Material', summary.material],
+      ['Sisa Kas', summary.balance],
+      ['Pengeluaran Operasional', wallet.operational_expense],
+      ['Saldo Operasional', wallet.operational_balance],
+      ['Pengeluaran Upah Kerja', wallet.wage_expense],
+      ['Saldo Upah Tukang', wallet.wage_balance],
+      ['Kas Belum Dialokasi', wallet.cash_balance],
+    ];
+
+    return { sum, mut, upah, mat, lap };
+  };
+
+  // Export 2: Real 5-Sheet .xlsx
   const handleExportExcel5Sheets = () => {
     setExportingExcel(true);
     try {
+      const sets = buildSheetsMatrices();
       const wb = XLSX.utils.book_new();
-
-      // Sheet 1: Ringkasan
-      const summaryRows = [
-        ['REKAP KEUANGAN PROYEK', project.name],
-        ['Periode', periodRange.periodLabel],
-        ['Rentang Tanggal', periodRange.rangeLabel],
-        ['Minggu Proyek', periodRange.weekLabel],
-        ['Budget Proyek', Number(project.budget_amount) || 0],
-        ['Tanggal Mulai', project.start_date || projectStartDate],
-        ['Tanggal Selesai', project.end_date || '-'],
-        ['Deskripsi', project.description || '-'],
-        [],
-        ['RINGKASAN KAS (ANTI-DOUBLE COUNTING)', 'NOMINAL (RP)'],
-        ['Dana Masuk', summary.income],
-        ['Pengeluaran', summary.expense],
-        ['Upah Tukang', summary.wage],
-        ['Bahan / Material', summary.material],
-        ['Sisa Kas (Dana Masuk - Pengeluaran)', summary.balance],
-        [],
-        ['RINGKASAN PER KATEGORI PENGELUARAN', 'NOMINAL (RP)'],
-        ...CATEGORY_OPTIONS.filter((c) => c.value !== 'all' && c.value !== 'income').map((c) => [
-          c.label,
-          filteredTx
-            .filter((t) => matchesRekapCategory(t, c.value))
-            .reduce((acc, t) => acc + (Number(t.amount) || 0), 0),
-        ]),
+      const pairs: [string, (string | number)[][]][] = [
+        ['Ringkasan', sets.sum],
+        ['Mutasi Dana', sets.mut],
+        ['Upah Tukang', sets.upah],
+        ['Material', sets.mat],
+        ['Laporan Harian', sets.lap],
       ];
-      const ws1 = XLSX.utils.aoa_to_sheet(summaryRows);
-      ws1['!cols'] = [{ wch: 38 }, { wch: 24 }];
-      XLSX.utils.book_append_sheet(wb, ws1, 'Ringkasan');
-
-      // Sheet 2: Mutasi Dana
-      const mutasiRows = orderedTx.map((t, i) => {
-        const meta = getCategoryMeta(t);
-        return {
-          No: i + 1,
-          Tanggal: t.date || '',
-          Jam: t.time || '',
-          Jenis: t.type === 'income' ? 'DANA_MASUK' : 'PENGELUARAN',
-          'Kategori Asli': t.category || '',
-          'Kategori Standar': meta.label,
-          Keterangan: t.note || '-',
-          'Sumber / Penerima': t.party || '-',
-          Metode: t.method || 'Tunai',
-          Nominal: t.type === 'income' ? Number(t.amount) || 0 : -(Number(t.amount) || 0),
-          Status: t.status || 'Berhasil',
-        };
+      pairs.forEach(([name, rows]) => {
+        const ws = XLSX.utils.aoa_to_sheet(rows);
+        ws['!cols'] = (rows[0] || []).map(() => ({ wch: 20 }));
+        XLSX.utils.book_append_sheet(wb, ws, name);
       });
-      const ws2 = XLSX.utils.json_to_sheet(
-        mutasiRows.length > 0
-          ? mutasiRows
-          : [{ No: '', Tanggal: 'Tidak ada data pada periode ini' }],
-      );
-      ws2['!cols'] = [
-        { wch: 5 },
-        { wch: 12 },
-        { wch: 8 },
-        { wch: 14 },
-        { wch: 20 },
-        { wch: 18 },
-        { wch: 32 },
-        { wch: 24 },
-        { wch: 12 },
-        { wch: 16 },
-        { wch: 12 },
-      ];
-      XLSX.utils.book_append_sheet(wb, ws2, 'Mutasi Dana');
-
-      // Sheet 3: Upah Tukang
-      const wageRows =
-        filteredPays.length > 0
-          ? filteredPays.map((p, i) => {
-              const w = workers.find((x) => x.id === p.worker_id);
-              return {
-                No: i + 1,
-                Tanggal: p.date || '',
-                Jam: p.time || '',
-                'Nama Pekerja': (w?.name || p.worker_name || p.note || 'Tukang / Pekerja').trim(),
-                Jabatan: (w?.role || p.worker_role || 'Tukang').trim(),
-                Metode: p.method || 'Tunai',
-                Nominal: Number(p.amount) || 0,
-                Catatan: p.note || '-',
-                Sumber: 'uwang_worker_pays',
-              };
-            })
-          : periodTx
-              .filter((t) => t.type === 'expense' && isWageTxCategory(t.category))
-              .map((t, i) => ({
-                No: i + 1,
-                Tanggal: t.date || '',
-                Jam: t.time || '',
-                'Nama Pekerja': t.party || t.note || 'Tukang / Pekerja',
-                Jabatan: 'Upah Tukang',
-                Metode: t.method || 'Tunai',
-                Nominal: Number(t.amount) || 0,
-                Catatan: t.note || '-',
-                Sumber: 'uwang_transactions',
-              }));
-      const ws3 = XLSX.utils.json_to_sheet(
-        wageRows.length > 0
-          ? wageRows
-          : [{ No: '', Tanggal: 'Tidak ada data upah pada periode ini' }],
-      );
-      ws3['!cols'] = [
-        { wch: 5 },
-        { wch: 12 },
-        { wch: 8 },
-        { wch: 24 },
-        { wch: 16 },
-        { wch: 12 },
-        { wch: 16 },
-        { wch: 30 },
-        { wch: 20 },
-      ];
-      XLSX.utils.book_append_sheet(wb, ws3, 'Upah Tukang');
-
-      // Sheet 4: Material
-      const matRows = [
-        ...mats.map((m) => ({
-          Tipe: 'Stok Material',
-          Tanggal: '-',
-          Nama: m.name,
-          Kategori: m.category || '-',
-          Jumlah: Number(m.stock) || 0,
-          Satuan: m.unit || '',
-          Harga: 0,
-          Pihak: `Min: ${m.minimum_stock}`,
-          Catatan: '',
-        })),
-        ...filteredMlog.map((l) => ({
-          Tipe: `Mutasi ${LOG_LABELS[l.type]}`,
-          Tanggal: l.date || '',
-          Nama: l.name,
-          Kategori: '-',
-          Jumlah: Number(l.qty) || 0,
-          Satuan: l.unit || '',
-          Harga: Number(l.price) || 0,
-          Pihak: l.party || '-',
-          Catatan: l.note || '',
-        })),
-      ];
-      const ws4 = XLSX.utils.json_to_sheet(
-        matRows.length > 0 ? matRows : [{ Tipe: 'Belum ada data material' }],
-      );
-      ws4['!cols'] = [
-        { wch: 16 },
-        { wch: 12 },
-        { wch: 26 },
-        { wch: 16 },
-        { wch: 10 },
-        { wch: 10 },
-        { wch: 14 },
-        { wch: 20 },
-        { wch: 28 },
-      ];
-      XLSX.utils.book_append_sheet(wb, ws4, 'Material');
-
-      // Sheet 5: Laporan Harian
-      const reportRows = filteredReports.map((r, i) => ({
-        No: i + 1,
-        Tanggal: r.date || '',
-        Cuaca: r.weather || '-',
-        'Jumlah Tukang': Number(r.crew) || 0,
-        Pekerjaan: r.work || '-',
-        Material: r.mats || '-',
-        Kendala: r.issues || '-',
-        Catatan: r.note || '-',
-      }));
-      const ws5 = XLSX.utils.json_to_sheet(
-        reportRows.length > 0
-          ? reportRows
-          : [{ No: '', Tanggal: 'Belum ada laporan harian pada periode ini' }],
-      );
-      ws5['!cols'] = [
-        { wch: 5 },
-        { wch: 12 },
-        { wch: 12 },
-        { wch: 14 },
-        { wch: 32 },
-        { wch: 26 },
-        { wch: 22 },
-        { wch: 24 },
-      ];
-      XLSX.utils.book_append_sheet(wb, ws5, 'Laporan Harian');
-
-      XLSX.writeFile(wb, `rekap-${slug}-5-sheet.xlsx`);
+      XLSX.writeFile(wb, `UWANG_rekap_${slug}.xlsx`);
       onNotify('File Excel (.xlsx) 5 sheet berhasil diunduh');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Gagal membuat file Excel', true);
@@ -679,7 +756,7 @@ export const RekapKeuanganView: React.FC<RekapKeuanganViewProps> = ({
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `rekap-${slug}.csv`;
+      a.download = `UWANG_mutasi_${slug}.csv`;
       a.click();
       URL.revokeObjectURL(url);
       onNotify('File CSV berhasil diunduh');
@@ -690,262 +767,369 @@ export const RekapKeuanganView: React.FC<RekapKeuanganViewProps> = ({
     }
   };
 
-  // Export 4: Sync Google Sheets (Copy CSV to clipboard + link to open sheets.new)
-  const handleSyncGoogleSheets = async () => {
-    setSyncingSheets(true);
-    try {
-      const csv = buildCsvContent(orderedTx);
-      const ok = await copyTextToClipboard(csv);
-      setSheetsReady(true);
-      if (ok) {
-        onNotify(
-          'CSV berhasil disalin! Klik "Buka Google Sheets Baru" lalu tekan Ctrl+V / Tempel.',
-        );
-      } else {
-        onNotify('Gagal menyalin otomatis. Unduh CSV lalu impor ke Google Sheets.', true);
-      }
-    } finally {
-      setSyncingSheets(false);
+  // Export 4: Google Sheets Sync (Apps Script POST + Clipboard CSV fallback)
+  const handleCopyCsvAndOpenSheets = async () => {
+    const csv = buildCsvContent(orderedTx);
+    const ok = await copyTextToClipboard(csv);
+    if (ok) {
+      onNotify('CSV disalin! Tempel (Ctrl+V / Cmd+V) di Google Sheets baru.');
+    } else {
+      onNotify('Gagal menyalin otomatis. Unduh CSV lalu impor ke Google Sheets.', true);
     }
   };
 
+  const handleSubmitAppsScript = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanUrl = sheetsUrl.trim();
+    if (!cleanUrl) {
+      setSheetsErr('Masukkan URL Web App Google Apps Script terlebih dahulu');
+      return;
+    }
+    setSheetsSending(true);
+    setSheetsErr('');
+    try {
+      try {
+        localStorage.setItem(GS_URL_STORAGE_KEY, cleanUrl);
+      } catch {
+        // Ignore storage error
+      }
+      const sets = buildSheetsMatrices();
+      await fetch(cleanUrl, {
+        method: 'POST',
+        mode: 'no-cors',
+        headers: { 'Content-Type': 'text/plain' },
+        body: JSON.stringify({
+          project: project.name,
+          periode: periodRange.periodLabel,
+          ringkasan: sets.sum,
+          mutasi: sets.mut,
+          upah: sets.upah,
+          material: sets.mat,
+          laporan: sets.lap,
+        }),
+      });
+      setSheetsOpen(false);
+      onNotify('Data dikirim ke Google Sheets');
+    } catch {
+      setSheetsErr('Permintaan diblokir atau URL tidak dapat dijangkau');
+    } finally {
+      setSheetsSending(false);
+    }
+  };
+
+  const statCards = [
+    {
+      label: 'Dana Masuk',
+      value: summary.income,
+      icon: 'wallet' as const,
+      color: '#4d73b8',
+      bg: '#e3ecfd',
+      negRed: false,
+    },
+    {
+      label: 'Pengeluaran',
+      value: summary.expense,
+      icon: 'up' as const,
+      color: '#e8435f',
+      bg: '#fde7ea',
+      negRed: false,
+    },
+    {
+      label: 'Upah Tukang',
+      value: summary.wage,
+      icon: 'users' as const,
+      color: '#c79a00',
+      bg: '#fff1c2',
+      negRed: false,
+    },
+    {
+      label: 'Bahan / Material',
+      value: summary.material,
+      icon: 'box' as const,
+      color: '#5a7dbf',
+      bg: '#e9eefb',
+      negRed: false,
+    },
+    {
+      label: 'Sisa Kas',
+      value: summary.balance,
+      icon: 'scale' as const,
+      color: summary.balance < 0 ? '#e8435f' : '#2f9e68',
+      bg: summary.balance < 0 ? '#fde7ea' : '#e3f5ea',
+      negRed: summary.balance < 0,
+    },
+  ];
+
+  let animRowIdx = 0;
+
   return (
     <div className="rekap-wrap">
-      {/* Header */}
-      <div className="rekap-head">
-        <div className="rekap-head-left">
-          <span className="rekap-kicker">PROYEK: {project.name.toUpperCase()}</span>
-          <h2 className="rekap-title">REKAP KEUANGAN PROYEK</h2>
-          <p className="rekap-subtitle">
-            PERIODE: <strong>{periodRange.periodLabel}</strong>
-          </p>
+      {/* Project Header + Export Tools */}
+      <div className="rekap-ph">
+        <div>
+          <span className="rekap-chip">PROYEK: {project.name.toUpperCase()}</span>
+          <h2>REKAP KEUANGAN PROYEK</h2>
+          <small>PERIODE: {periodRange.periodLabel}</small>
         </div>
 
-        <div className="rekap-actions rekap-no-print">
+        <div className="rekap-tools rekap-no-print">
           <button
             type="button"
-            className="rekap-btn pdf"
+            className="rekap-btn pri"
+            onPointerDown={spawnRipple}
             onClick={() => handleOpenFullExport('mutasi', 'backend')}
           >
-            <Icon name="list" color="#0f172a" size={14} strokeWidth={2.2} />
             Cetak / Export Mutasi
           </button>
           <button
             type="button"
-            className="rekap-btn csv"
+            className="rekap-btn"
+            onPointerDown={spawnRipple}
             onClick={() => handleOpenFullExport('upah', 'backend')}
           >
-            <Icon name="users" color="#0f172a" size={14} strokeWidth={2.2} />
             Export Upah
           </button>
           <button
             type="button"
-            className="rekap-btn csv"
+            className="rekap-btn"
+            onPointerDown={spawnRipple}
             onClick={() => handleOpenFullExport('barang', 'backend')}
           >
-            <Icon name="box" color="#0f172a" size={14} strokeWidth={2.2} />
             Export Barang
           </button>
           <button
             type="button"
-            className="rekap-btn excel"
+            className="rekap-btn yel"
             disabled={exportingExcel}
+            onPointerDown={spawnRipple}
             onClick={handleExportExcel5Sheets}
           >
-            <Icon name="grid" color="#0f172a" size={14} strokeWidth={2.2} />
             {exportingExcel ? 'Menyiapkan...' : 'Ekspor Excel (5 Sheet)'}
           </button>
           <button
             type="button"
-            className="rekap-btn csv"
+            className="rekap-btn"
             disabled={exportingCsv}
+            onPointerDown={spawnRipple}
             onClick={handleExportCsv}
           >
-            <Icon name="down" color="#0f172a" size={14} strokeWidth={2.2} />
             {exportingCsv ? 'Mengunduh...' : 'Ekspor CSV'}
           </button>
           <button
             type="button"
-            className="rekap-btn sheets"
-            disabled={syncingSheets}
-            onClick={() => void handleSyncGoogleSheets()}
+            className="rekap-btn gs"
+            onPointerDown={spawnRipple}
+            onClick={() => {
+              setSheetsErr('');
+              setSheetsOpen(true);
+            }}
           >
-            <Icon name="chart" color="#15803d" size={14} strokeWidth={2.2} />
-            {syncingSheets ? 'Menyalin...' : 'Sync Google Sheets'}
+            Sync Google Sheets
           </button>
           <button
             type="button"
-            className="rekap-btn csv"
+            className="rekap-btn"
+            onPointerDown={spawnRipple}
             onClick={() => handleOpenFullExport('mutasi', 'backend')}
           >
-            <Icon name="arrow" color="#0f172a" size={14} strokeWidth={2.2} />
             Versi PHP
           </button>
         </div>
       </div>
 
-      {sheetsReady && (
-        <div className="rekap-sheets-banner rekap-no-print" role="status">
-          <span>
-            Data CSV ({orderedTx.length} transaksi) siap di clipboard. Buka lembar baru lalu tekan{' '}
-            <strong>Ctrl+V</strong> (Windows) atau <strong>Cmd+V</strong> (Mac).
-          </span>
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <a
-              href="https://sheets.new"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="rekap-btn sheets sm"
+      {/* 5 Stat Cards with Soft Icons & Count-Up */}
+      <div className="rekap-stats">
+        {statCards.map((st, idx) => (
+          <div
+            key={st.label}
+            className="rekap-card rekap-st"
+            style={{ ['--i' as string]: idx }}
+          >
+            <div className="rekap-ic" style={{ background: st.bg }}>
+              <Icon name={st.icon} size={22} color={st.color} />
+            </div>
+            <small>{st.label}</small>
+            <b style={st.negRed ? { color: 'var(--red)' } : undefined}>
+              <AnimatedCurrency value={st.value} />
+            </b>
+          </div>
+        ))}
+      </div>
+
+      {/* Split Wallet Pos Cards (Operasional & Upah Kerja + Sisa Saldo) */}
+      <div className="rekap-wallets">
+        <div className="rekap-card rekap-wallet-card" style={{ ['--i' as string]: 4 }}>
+          <div className="rekap-wallet-top">
+            <div>
+              <small>Sisa Saldo Proyek</small>
+              <b style={wallet.remaining_balance < 0 ? { color: 'var(--red)' } : undefined}>
+                {wallet.remaining_balance < 0 ? '-' : ''}
+                {rp(Math.abs(wallet.remaining_balance))}
+              </b>
+            </div>
+            <span
+              className="uwang-badge"
+              style={
+                wallet.cash_balance < 0
+                  ? { background: '#fde7ea', color: 'var(--red)' }
+                  : { background: '#e3ecfd', color: 'var(--pri)' }
+              }
             >
-              Buka Google Sheets Baru
-            </a>
+              Kas Belum Dialokasi: {wallet.cash_balance < 0 ? '-' : ''}
+              {rp(Math.abs(wallet.cash_balance))}
+            </span>
+          </div>
+          <div className="rekap-wallet-foot">
+            <small>Alokasi dana masuk ke pos pengeluaran</small>
             <button
               type="button"
-              className="rekap-btn csv sm"
-              onClick={() => setSheetsReady(false)}
+              className="uwang-st-alloc"
+              onClick={() => (onAllocate ? onAllocate('operational') : onOpenForm('allocate', 'operational'))}
             >
-              Tutup
+              + Alokasi Kas
             </button>
           </div>
         </div>
-      )}
 
-      {/* 5 Pastel Summary Cards (Anti-Double Counting) */}
-      <div className="rekap-cards">
-        <div className="rekap-kpi inc">
-          <span className="rekap-kpi-label">Dana Masuk</span>
-          <span className="rekap-kpi-val">{rp(summary.income)}</span>
-          <span className="rekap-kpi-icon">
-            <Icon name="down" color="#0284c7" size={16} strokeWidth={2.2} />
-          </span>
+        <div className="rekap-card rekap-wallet-card" style={{ ['--i' as string]: 5 }}>
+          <div className="rekap-wallet-top">
+            <div>
+              <small>Pengeluaran Operasional</small>
+              <b style={{ color: 'var(--red)' }}>{rp(wallet.operational_expense)}</b>
+            </div>
+            <span
+              className="uwang-badge"
+              style={
+                wallet.operational_balance < 0
+                  ? { background: '#fde7ea', color: 'var(--red)' }
+                  : { background: '#e3ecfd', color: 'var(--pri)' }
+              }
+            >
+              Saldo Pos: {wallet.operational_balance < 0 ? '-' : ''}
+              {rp(Math.abs(wallet.operational_balance))}
+            </span>
+          </div>
+          <div className="rekap-wallet-foot">
+            <small>Dialokasikan: {rp(wallet.operational_allocated)}</small>
+            <button
+              type="button"
+              className="uwang-st-alloc"
+              onClick={() => (onAllocate ? onAllocate('operational') : onOpenForm('allocate', 'operational'))}
+            >
+              + Ambil dari Dana Masuk
+            </button>
+          </div>
         </div>
 
-        <div className="rekap-kpi exp">
-          <span className="rekap-kpi-label">Pengeluaran</span>
-          <span className="rekap-kpi-val">{rp(summary.expense)}</span>
-          <span className="rekap-kpi-icon">
-            <Icon name="up" color="#dc2626" size={16} strokeWidth={2.2} />
-          </span>
-        </div>
-
-        <div className="rekap-kpi wage">
-          <span className="rekap-kpi-label">Upah Tukang</span>
-          <span className="rekap-kpi-val">{rp(summary.wage)}</span>
-          <span className="rekap-kpi-icon">
-            <Icon name="users" color="#b45309" size={16} strokeWidth={2.2} />
-          </span>
-        </div>
-
-        <div className="rekap-kpi mat">
-          <span className="rekap-kpi-label">Bahan / Material</span>
-          <span className="rekap-kpi-val">{rp(summary.material)}</span>
-          <span className="rekap-kpi-icon">
-            <Icon name="box" color="#334155" size={16} strokeWidth={2.2} />
-          </span>
-        </div>
-
-        <div className={`rekap-kpi bal ${summary.balance < 0 ? 'neg' : ''}`}>
-          <span className="rekap-kpi-label">Sisa Kas</span>
-          <span className="rekap-kpi-val">
-            {summary.balance < 0 ? '-' : ''}
-            {rp(Math.abs(summary.balance))}
-          </span>
-          <span className="rekap-kpi-icon">
-            <Icon
-              name="wallet"
-              color={summary.balance < 0 ? '#b91c1c' : '#047857'}
-              size={16}
-              strokeWidth={2.2}
-            />
-          </span>
+        <div className="rekap-card rekap-wallet-card" style={{ ['--i' as string]: 6 }}>
+          <div className="rekap-wallet-top">
+            <div>
+              <small>Pengeluaran Upah Kerja</small>
+              <b style={{ color: '#c79a00' }}>{rp(wallet.wage_expense)}</b>
+            </div>
+            <span
+              className="uwang-badge"
+              style={
+                wallet.wage_balance < 0
+                  ? { background: '#fde7ea', color: 'var(--red)' }
+                  : { background: '#e8f6ee', color: '#2f9e68' }
+              }
+            >
+              Saldo Upah: {wallet.wage_balance < 0 ? '-' : ''}
+              {rp(Math.abs(wallet.wage_balance))}
+            </span>
+          </div>
+          <div className="rekap-wallet-foot">
+            <small>Dialokasikan: {rp(wallet.wage_allocated)}</small>
+            <button
+              type="button"
+              className="uwang-st-alloc wage"
+              onClick={() => (onAllocate ? onAllocate('wage') : onOpenForm('allocate', 'wage'))}
+            >
+              + Ambil dari Dana Masuk
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* Metadata Bar */}
-      <div className="rekap-box">
-        <div className="rekap-meta-grid">
-          <div className="rekap-meta-item">
-            <span className="rekap-meta-k">Proyek Aktif</span>
-            <span className="rekap-meta-v" title={project.name}>
-              {project.name.toUpperCase()}
-            </span>
-          </div>
-          <div className="rekap-meta-item">
-            <span className="rekap-meta-k">Bulan</span>
-            <span className="rekap-meta-v blue" title={periodRange.monthLabel}>
-              {periodRange.monthLabel}
-            </span>
-          </div>
-          <div className="rekap-meta-item">
-            <span className="rekap-meta-k">Minggu Proyek</span>
-            <span className="rekap-meta-v amber">{periodRange.weekLabel}</span>
-          </div>
-          <div className="rekap-meta-item">
-            <span className="rekap-meta-k">Rentang Tanggal Periode</span>
-            <span className="rekap-meta-v green" title={periodRange.rangeLabel}>
-              {periodRange.rangeLabel}
-            </span>
-          </div>
+      {/* Info Strip */}
+      <div className="rekap-card rekap-info" style={{ ['--i' as string]: 5 }}>
+        <div>
+          <small>Proyek aktif</small>
+          <b style={{ color: 'var(--hd)' }} title={project.name}>
+            {project.name}
+          </b>
+        </div>
+        <div>
+          <small>Bulan</small>
+          <b style={{ color: 'var(--pri)' }} title={periodRange.monthLabel}>
+            {periodRange.monthLabel}
+          </b>
+        </div>
+        <div>
+          <small>Minggu proyek</small>
+          <b style={{ color: '#c79a00' }}>{periodRange.weekLabel}</b>
+        </div>
+        <div>
+          <small>Rentang tanggal periode</small>
+          <b style={{ color: '#2f9e68' }} title={periodRange.rangeLabel}>
+            {periodRange.rangeLabel}
+          </b>
         </div>
       </div>
 
       {/* Filter Bar */}
-      <div className="rekap-box rekap-filter-box rekap-no-print">
-        <div className="rekap-filter-grid">
-          <div className="rekap-field">
-            <label htmlFor="rekap-period-select">Filter Periode</label>
-            <select
-              id="rekap-period-select"
-              value={periodMode}
-              onChange={(e) => {
-                setPeriodMode(e.target.value as RekapPeriodMode);
-                setIsReordering(false);
-              }}
-            >
-              {PERIOD_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          </div>
+      <div className="rekap-card rekap-flt rekap-no-print" style={{ ['--i' as string]: 6 }}>
+        <label>
+          <span>Filter periode</span>
+          <select
+            value={periodMode}
+            onChange={(e) => {
+              setPeriodMode(e.target.value as RekapPeriodMode);
+              setIsReordering(false);
+            }}
+          >
+            {PERIOD_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+        </label>
 
-          <div className="rekap-field">
-            <label htmlFor="rekap-cat-select">Kategori Transaksi</label>
-            <select
-              id="rekap-cat-select"
-              value={categoryFilter}
-              onChange={(e) => {
-                setCategoryFilter(e.target.value as RekapCategoryKey);
-                setIsReordering(false);
-              }}
-            >
-              {CATEGORY_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          </div>
+        <label>
+          <span>Kategori transaksi</span>
+          <select
+            value={categoryFilter}
+            onChange={(e) => {
+              setCategoryFilter(e.target.value as RekapCategoryKey);
+              setIsReordering(false);
+            }}
+          >
+            {CATEGORY_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+        </label>
 
-          <div className="rekap-field">
-            <label htmlFor="rekap-search-input">Cari Keterangan / Pihak</label>
-            <input
-              id="rekap-search-input"
-              type="search"
-              placeholder="Cari transaksi..."
-              value={searchText}
-              onChange={(e) => setSearchText(e.target.value)}
-            />
-          </div>
-        </div>
+        <label>
+          <span>Cari keterangan / pihak</span>
+          <input
+            type="text"
+            placeholder="Cari transaksi..."
+            autoComplete="off"
+            value={localSearch}
+            onChange={(e) => handleSearchInput(e.target.value)}
+          />
+        </label>
 
         {periodMode === 'project_week' && (
-          <div className="rekap-subfilter">
-            <div className="rekap-field" style={{ minWidth: 280, flex: '0 1 420px' }}>
-              <label htmlFor="rekap-week-select">Pilih Minggu Proyek</label>
+          <div className="rekap-rg single on">
+            <label>
+              <span>Pilih minggu proyek</span>
               <select
-                id="rekap-week-select"
                 value={selectedWeek}
                 onChange={(e) => setSelectedWeek(Number(e.target.value))}
               >
@@ -959,171 +1143,190 @@ export const RekapKeuanganView: React.FC<RekapKeuanganViewProps> = ({
                   <option value={1}>Minggu 1</option>
                 )}
               </select>
-            </div>
+            </label>
           </div>
         )}
 
-        {periodMode === 'custom' && (
-          <div className="rekap-subfilter">
-            <div className="rekap-field" style={{ minWidth: 180 }}>
-              <label htmlFor="rekap-custom-start">Tanggal Mulai</label>
-              <input
-                id="rekap-custom-start"
-                type="date"
-                value={customStart}
-                onChange={(e) => setCustomStart(e.target.value)}
-              />
-            </div>
-            <div className="rekap-field" style={{ minWidth: 180 }}>
-              <label htmlFor="rekap-custom-end">Tanggal Selesai</label>
-              <input
-                id="rekap-custom-end"
-                type="date"
-                value={customEnd}
-                onChange={(e) => setCustomEnd(e.target.value)}
-              />
-            </div>
-          </div>
-        )}
+        <div className={`rekap-rg ${periodMode === 'custom' ? 'on' : ''}`}>
+          <label>
+            <span>DARI TANGGAL</span>
+            <input
+              type="date"
+              value={customStart}
+              onChange={(e) => setCustomStart(e.target.value)}
+            />
+          </label>
+          <label>
+            <span>SAMPAI TANGGAL</span>
+            <input
+              type="date"
+              value={customEnd}
+              onChange={(e) => setCustomEnd(e.target.value)}
+            />
+          </label>
+        </div>
       </div>
 
-      {/* 3 Summary Panels */}
-      <div className="rekap-panels">
-        <div className="rekap-panel wage">
-          <div className="rekap-panel-hd">
-            <h3>Upah Tenaga Kerja</h3>
-            <span className="rekap-panel-badge yellow">{laborSummary.length} Tukang</span>
-          </div>
+      {/* 3 Summary Cards */}
+      <div className="rekap-sum3">
+        <div className="rekap-card" style={{ ['--i' as string]: 6 }}>
+          <h3>
+            Upah tenaga kerja{' '}
+            <span className="rekap-pill ey">{laborSummary.length} Tukang</span>
+          </h3>
           {laborSummary.length > 0 ? (
-            <div className="rekap-panel-list">
-              {laborSummary.slice(0, 8).map((item) => (
-                <div key={item.name} className="rekap-panel-row">
-                  <span className="rekap-panel-row-main" title={`${item.name} (${item.role})`}>
-                    <strong>{item.name}</strong>{' '}
-                    <span style={{ color: '#64748b' }}>({item.count}x)</span>
+            <div style={{ marginTop: 8 }}>
+              {laborSummary.slice(0, 4).map((item) => (
+                <div key={item.name} className="rekap-mini">
+                  <span title={`${item.name} (${item.role})`}>
+                    {item.name}
+                    {item.count > 1 ? ` (${item.count}x)` : ''}
                   </span>
-                  <span className="tabular-nums" style={{ fontWeight: 700, color: '#b45309' }}>
-                    {rp(item.total)}
-                  </span>
+                  <b>{rp(item.total)}</b>
                 </div>
               ))}
-              {laborSummary.length > 8 && (
-                <span className="rekap-panel-empty">
-                  +{laborSummary.length - 8} pekerja lainnya
-                </span>
+              {laborSummary.length > 4 && (
+                <p>
+                  <em>+{laborSummary.length - 4} pekerja lainnya</em>
+                </p>
               )}
             </div>
           ) : (
-            <span className="rekap-panel-empty">Tidak ada data upah tukang di periode ini.</span>
+            <p>
+              <em>Tidak ada data upah tukang di periode ini.</em>
+            </p>
           )}
         </div>
 
-        <div className="rekap-panel">
-          <div className="rekap-panel-hd">
-            <h3>Ringkasan Material</h3>
-            <span className="rekap-panel-badge gray">
-              {mats.length > 0 ? mats.length : filteredMlog.length} Item
-            </span>
-          </div>
+        <div className="rekap-card" style={{ ['--i' as string]: 7 }}>
+          <h3>
+            Ringkasan material{' '}
+            <span className="rekap-pill eb">{uniqueMaterialCount} Item</span>
+          </h3>
           {filteredMlog.length > 0 ? (
-            <div className="rekap-panel-list">
-              {filteredMlog.slice(0, 8).map((l) => (
-                <div key={l.id} className="rekap-panel-row">
-                  <span className="rekap-panel-row-main" title={l.name}>
-                    <strong>{l.name}</strong>{' '}
-                    <span style={{ color: '#64748b' }}>· {LOG_LABELS[l.type]}</span>
+            <div style={{ marginTop: 8 }}>
+              {filteredMlog.slice(0, 3).map((l) => (
+                <div key={l.id} className="rekap-mini">
+                  <span title={l.name}>
+                    {l.name} · {l.qty} {l.unit} ({LOG_LABELS[l.type]})
                   </span>
-                  <span className="tabular-nums" style={{ fontWeight: 700 }}>
-                    {l.qty} {l.unit}
-                  </span>
+                  <b>{l.price > 0 ? rp(l.qty * l.price) : `${l.qty} ${l.unit}`}</b>
                 </div>
               ))}
             </div>
           ) : mats.length > 0 ? (
-            <div className="rekap-panel-list">
-              {mats.slice(0, 8).map((m) => (
-                <div key={m.id} className="rekap-panel-row">
-                  <span className="rekap-panel-row-main">{m.name}</span>
-                  <span className="tabular-nums" style={{ fontWeight: 700 }}>
+            <div style={{ marginTop: 8 }}>
+              {mats.slice(0, 3).map((m) => (
+                <div key={m.id} className="rekap-mini">
+                  <span>{m.name}</span>
+                  <b>
                     {m.stock} {m.unit}
-                  </span>
+                  </b>
                 </div>
               ))}
             </div>
-          ) : (
-            <span className="rekap-panel-empty">
-              {summary.material > 0
-                ? `Total belanja material periode ini: ${rp(summary.material)}`
-                : 'Belum ada item material di periode ini.'}
-            </span>
-          )}
+          ) : null}
+          <p>
+            Total belanja material periode ini: <b>{rp(summary.material)}</b>
+          </p>
         </div>
 
-        <div className="rekap-panel">
-          <div className="rekap-panel-hd">
-            <h3>Laporan Harian Proyek</h3>
-            <span className="rekap-panel-badge blue">{filteredReports.length} Hari</span>
-          </div>
+        <div className="rekap-card" style={{ ['--i' as string]: 8 }}>
+          <h3>
+            Laporan harian proyek{' '}
+            <span className="rekap-pill eb">{filteredReports.length} Hari</span>
+          </h3>
           {filteredReports.length > 0 ? (
-            <div className="rekap-panel-list">
-              {filteredReports.slice(0, 6).map((r) => (
-                <div key={r.id} className="rekap-panel-row">
-                  <span className="rekap-panel-row-main" title={r.work || r.note}>
-                    <strong>{formatIndoDate(r.date)}</strong>{' '}
-                    <span style={{ color: '#64748b' }}>· {r.work || r.weather}</span>
+            <div style={{ marginTop: 8 }}>
+              {filteredReports.slice(0, 3).map((r) => (
+                <div key={r.id} className="rekap-mini">
+                  <span title={r.work || r.note}>
+                    {formatIndoDate(r.date)} · {r.weather}
                   </span>
-                  <span className="tabular-nums" style={{ fontWeight: 700, color: '#1d4ed8' }}>
-                    {r.crew} org
-                  </span>
+                  <small>{r.work || `${r.crew} org`}</small>
                 </div>
               ))}
             </div>
           ) : (
-            <span className="rekap-panel-empty">Belum ada laporan harian di periode ini.</span>
+            <p>
+              <em>Belum ada laporan harian di periode ini.</em>
+            </p>
           )}
         </div>
       </div>
 
-      {/* Mutasi Dana */}
-      <div className="rekap-box">
-        <div className="rekap-mutasi-hd">
+      {/* Mutasi Dana Section (Tree & Table + Sort & Reorder) */}
+      <section className="rekap-card" style={{ ['--i' as string]: 8 }}>
+        <div className="rekap-ph" style={{ marginBottom: 12, alignItems: 'center' }}>
           <div>
-            <h3 className="rekap-mutasi-title">
-              MUTASI DANA ({orderedTx.length} TRANSAKSI)
-            </h3>
-            <span className="rekap-mutasi-sub">{periodRange.periodLabel}</span>
+            <h3>Mutasi Dana ({orderedTx.length} transaksi)</h3>
+            <small>{periodRange.periodLabel}</small>
           </div>
 
-          <div className="rekap-mutasi-ctrls rekap-no-print">
+          <div className="rekap-row-ctrls rekap-no-print">
             {isReordering ? (
               <>
                 <button
                   type="button"
-                  className="rekap-btn save sm"
+                  className="rekap-btn pri sm"
                   disabled={savingOrder}
+                  onPointerDown={spawnRipple}
                   onClick={() => void handleSaveReorder()}
                 >
                   {savingOrder ? 'Menyimpan...' : 'Simpan Urutan'}
                 </button>
                 <button
                   type="button"
-                  className="rekap-btn cancel sm"
+                  className="rekap-btn bad sm"
                   disabled={savingOrder}
+                  onPointerDown={spawnRipple}
                   onClick={handleCancelReorder}
                 >
                   Batal
                 </button>
               </>
             ) : (
-              <button
-                type="button"
-                className="rekap-btn sm"
-                disabled={filteredTx.length < 2}
-                onClick={handleStartReorder}
-              >
-                <Icon name="list" color="#0f172a" size={13} strokeWidth={2.2} />
-                Atur Urutan
-              </button>
+              <div className="rekap-rel" ref={sortWrapRef}>
+                <button
+                  type="button"
+                  className="rekap-btn"
+                  aria-expanded={sortMenuOpen}
+                  onPointerDown={spawnRipple}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setSortMenuOpen((v) => !v);
+                  }}
+                >
+                  Atur Urutan
+                </button>
+                {sortMenuOpen && (
+                  <div className="rekap-pop" role="menu" aria-label="Urutan Mutasi Dana">
+                    {SORT_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        role="menuitem"
+                        className={sortMode === opt.value ? 'on' : ''}
+                        onClick={() => {
+                          setSortMode(opt.value);
+                          setSortMenuOpen(false);
+                        }}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                    <div className="rekap-pop-div" />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className={sortMode === 'manual' ? 'on' : ''}
+                      onClick={handleStartManualReorder}
+                    >
+                      Atur Posisi Manual (Drag)
+                    </button>
+                  </div>
+                )}
+              </div>
             )}
 
             <div className="rekap-seg" role="tablist" aria-label="Mode tampilan mutasi dana">
@@ -1150,173 +1353,189 @@ export const RekapKeuanganView: React.FC<RekapKeuanganViewProps> = ({
         </div>
 
         {orderedTx.length === 0 ? (
-          <div className="rekap-empty">
+          <div className="rekap-emp">
             <Icon name="info" color={C.b} size={24} />
-            <p style={{ margin: 0, fontSize: 13 }}>
-              Tidak ada transaksi pada filter periode/kategori saat ini.
+            <span>
+              Tidak ada transaksi pada filter ini.
               {tx.length > 0 ? ` (${tx.length} transaksi tersedia pada periode lain)` : ''}
-            </p>
-            {tx.length > 0 && (periodMode !== 'all' || categoryFilter !== 'all' || searchText) && (
-              <button
-                type="button"
-                className="rekap-btn sm"
-                onClick={() => {
-                  setPeriodMode('all');
-                  setCategoryFilter('all');
-                  setSearchText('');
-                }}
-              >
-                Tampilkan Semua Periode ({tx.length})
-              </button>
-            )}
+            </span>
+            {tx.length > 0 &&
+              (periodMode !== 'all' || categoryFilter !== 'all' || localSearch.trim() !== '') && (
+                <button
+                  type="button"
+                  className="rekap-btn sm"
+                  onPointerDown={spawnRipple}
+                  onClick={() => {
+                    setPeriodMode('all');
+                    setCategoryFilter('all');
+                    handleSearchInput('');
+                  }}
+                >
+                  Tampilkan Semua Periode ({tx.length})
+                </button>
+              )}
           </div>
         ) : viewMode === 'tree' ? (
-          <div className="rekap-tree">
+          <div>
             {treeGroups.map((yg) => {
               const yCollapsed = collapsedNodes.has(yg.key);
               return (
-                <div key={yg.key}>
+                <div key={yg.key} className={`rekap-nd ${yCollapsed ? 'cl' : ''}`}>
                   <button
                     type="button"
-                    className="rekap-tree-btn"
+                    className="rekap-h"
+                    aria-expanded={!yCollapsed}
                     onClick={() => toggleCollapse(yg.key)}
                   >
-                    <Icon name={yCollapsed ? 'right' : 'chev'} size={14} strokeWidth={2.4} />
+                    <Icon name="chev" size={14} strokeWidth={2.2} />
                     <span>TAHUN {yg.year}</span>
                   </button>
-                  {!yCollapsed && (
-                    <div className="rekap-tree-node">
+                  <div className="rekap-k">
+                    <div>
                       {yg.months.map((mg) => {
                         const mCollapsed = collapsedNodes.has(mg.key);
                         return (
-                          <div key={mg.key}>
+                          <div key={mg.key} className={`rekap-nd ${mCollapsed ? 'cl' : ''}`}>
                             <button
                               type="button"
-                              className="rekap-tree-btn month"
+                              className="rekap-h"
+                              aria-expanded={!mCollapsed}
                               onClick={() => toggleCollapse(mg.key)}
                             >
-                              <Icon
-                                name={mCollapsed ? 'right' : 'chev'}
-                                size={13}
-                                strokeWidth={2.4}
-                              />
+                              <Icon name="chev" size={14} strokeWidth={2.2} />
                               <span>BULAN:</span>
-                              <span className="rekap-tag month">{mg.monthLabel}</span>
+                              <span className="rekap-tg b">{mg.monthLabel}</span>
                             </button>
-                            {!mCollapsed && (
-                              <div className="rekap-tree-node">
+                            <div className="rekap-k">
+                              <div>
                                 {mg.weeks.map((wg) => {
                                   const wCollapsed = collapsedNodes.has(wg.key);
                                   return (
-                                    <div key={wg.key}>
+                                    <div
+                                      key={wg.key}
+                                      className={`rekap-nd ${wCollapsed ? 'cl' : ''}`}
+                                    >
                                       <button
                                         type="button"
-                                        className="rekap-tree-btn"
+                                        className="rekap-h"
+                                        aria-expanded={!wCollapsed}
                                         onClick={() => toggleCollapse(wg.key)}
                                       >
-                                        <span className="rekap-tag week">
+                                        <Icon name="chev" size={14} strokeWidth={2.2} />
+                                        <span className="rekap-tg y">
                                           {wg.week > 0 ? `MINGGU ${wg.week}` : 'LAINNYA'}
                                         </span>
                                       </button>
-                                      {!wCollapsed && (
-                                        <div className="rekap-tree-node">
-                                          {wg.dates.map((dg) => (
-                                            <div key={dg.key} style={{ display: 'grid', gap: 6 }}>
-                                              <span
-                                                className="rekap-tag date"
-                                                style={{ width: 'fit-content' }}
+                                      <div className="rekap-k">
+                                        <div>
+                                          {wg.dates.map((dg) => {
+                                            const dCollapsed = collapsedNodes.has(dg.key);
+                                            return (
+                                              <div
+                                                key={dg.key}
+                                                className={`rekap-nd ${dCollapsed ? 'cl' : ''}`}
                                               >
-                                                {dg.label}
-                                              </span>
-                                              {dg.items.map((t) => {
-                                                const meta = getCategoryMeta(t);
-                                                return (
-                                                  <div key={t.id} className="rekap-tree-row">
-                                                    <span className="rekap-time">
-                                                      {t.time || '00:00'}
-                                                    </span>
-                                                    <span
-                                                      className={`rekap-type-pill ${
-                                                        t.type === 'income' ? 'inc' : 'exp'
-                                                      }`}
-                                                    >
-                                                      {t.type === 'income'
-                                                        ? 'DANA_MASUK'
-                                                        : 'PENGELUARAN'}
-                                                    </span>
-                                                    <div className="rekap-tree-main">
-                                                      <div className="rekap-tree-top">
-                                                        <strong>
-                                                          {t.party && t.party.trim()
-                                                            ? t.party
-                                                            : t.note && t.note.trim()
-                                                              ? t.note
-                                                              : meta.label}
-                                                        </strong>
-                                                        <span aria-hidden="true">·</span>
-                                                        <span className="rekap-cat-chip">
-                                                          {t.category || meta.shortLabel}
-                                                        </span>
-                                                      </div>
-                                                      {t.note && t.note.trim() && (
-                                                        <span className="rekap-tree-note">
-                                                          &ldquo;{t.note}&rdquo;
-                                                        </span>
-                                                      )}
-                                                    </div>
-                                                    <span
-                                                      className={`rekap-amt ${
-                                                        t.type === 'income' ? 'inc' : 'exp'
-                                                      }`}
-                                                    >
-                                                      {t.type === 'income' ? '+' : '-'}
-                                                      {rp(t.amount)}
-                                                    </span>
+                                                <button
+                                                  type="button"
+                                                  className="rekap-h"
+                                                  aria-expanded={!dCollapsed}
+                                                  onClick={() => toggleCollapse(dg.key)}
+                                                >
+                                                  <Icon name="chev" size={14} strokeWidth={2.2} />
+                                                  <span className="rekap-tg d">{dg.label}</span>
+                                                </button>
+                                                <div className="rekap-k">
+                                                  <div>
+                                                    {dg.items.map((t) => {
+                                                      const meta = getCategoryMeta(t);
+                                                      const inc = t.type === 'income';
+                                                      const rowIndex = Math.min(animRowIdx++, 10);
+                                                      return (
+                                                        <div
+                                                          key={t.id}
+                                                          className="rekap-tr"
+                                                          style={{ ['--i' as string]: rowIndex }}
+                                                        >
+                                                          <span className="rekap-tg b">
+                                                            {t.time || '00:00'}
+                                                          </span>
+                                                          <span
+                                                            className={`rekap-tg ${inc ? 'm' : 'o'}`}
+                                                          >
+                                                            {inc ? 'DANA_MASUK' : 'PENGELUARAN'}
+                                                          </span>
+                                                          <div className="rekap-nm">
+                                                            <b>
+                                                              {t.party && t.party.trim()
+                                                                ? t.party
+                                                                : t.note && t.note.trim()
+                                                                  ? t.note
+                                                                  : meta.label}
+                                                            </b>{' '}
+                                                            <span className="rekap-tg c">
+                                                              {t.category || meta.shortLabel}
+                                                            </span>
+                                                            {t.note && t.note.trim() && (
+                                                              <small>{t.note}</small>
+                                                            )}
+                                                          </div>
+                                                          <span
+                                                            className={`rekap-am ${
+                                                              inc ? 'in' : 'out'
+                                                            }`}
+                                                          >
+                                                            {inc ? '+' : '-'}
+                                                            {rp(t.amount)}
+                                                          </span>
+                                                        </div>
+                                                      );
+                                                    })}
                                                   </div>
-                                                );
-                                              })}
-                                            </div>
-                                          ))}
+                                                </div>
+                                              </div>
+                                            );
+                                          })}
                                         </div>
-                                      )}
+                                      </div>
                                     </div>
                                   );
                                 })}
                               </div>
-                            )}
+                            </div>
                           </div>
                         );
                       })}
                     </div>
-                  )}
+                  </div>
                 </div>
               );
             })}
           </div>
         ) : (
-          <div className="rekap-table-wrap">
-            <table className="rekap-table">
+          <div className="rekap-tbw">
+            <table>
               <thead>
                 <tr>
                   {isReordering && <th style={{ width: 64 }}>Urut</th>}
-                  <th>Tanggal</th>
-                  <th>Jenis</th>
-                  <th>Kategori</th>
+                  <th>No</th>
+                  <th>Tanggal &amp; waktu</th>
+                  <th>Tipe / kategori</th>
+                  <th>Pihak</th>
                   <th>Keterangan</th>
-                  <th>Sumber / Penerima</th>
-                  <th className="num">Nominal</th>
-                  <th>Status</th>
+                  <th className="r">Jumlah</th>
                 </tr>
               </thead>
               <tbody>
                 {orderedTx.map((t, idx) => {
                   const meta = getCategoryMeta(t);
+                  const inc = t.type === 'income';
                   const isDragging = draggedId === t.id;
                   return (
                     <tr
                       key={t.id}
                       draggable={isReordering}
-                      className={isDragging ? 'dragging' : ''}
+                      className={`ta ${isDragging ? 'dragging' : ''}`}
+                      style={{ ['--i' as string]: Math.min(idx, 12) }}
                       onDragStart={() => setDraggedId(t.id)}
                       onDragOver={(e) => {
                         if (isReordering) e.preventDefault();
@@ -1350,30 +1569,21 @@ export const RekapKeuanganView: React.FC<RekapKeuanganViewProps> = ({
                           </div>
                         </td>
                       )}
-                      <td style={{ whiteSpace: 'nowrap' }}>{formatIndoDate(t.date)}</td>
-                      <td>
-                        <span
-                          className={`rekap-type-pill ${t.type === 'income' ? 'inc' : 'exp'}`}
-                        >
-                          {t.type === 'income' ? 'DANA_MASUK' : 'PENGELUARAN'}
-                        </span>
-                      </td>
-                      <td style={{ fontWeight: 700 }}>{t.category || meta.label}</td>
-                      <td style={{ fontStyle: 'italic', color: '#475569' }}>
-                        &ldquo;{t.note?.trim() ? t.note : '-'}&rdquo;
-                      </td>
-                      <td style={{ fontWeight: 700 }}>
-                        {t.party?.trim() ? t.party.toUpperCase() : '-'}
-                      </td>
-                      <td className="num">
-                        <span
-                          className={`rekap-amt ${t.type === 'income' ? 'inc' : 'exp'}`}
-                        >
-                          {t.type === 'income' ? '+' : '-'} {rp(t.amount)}
-                        </span>
+                      <td>{idx + 1}</td>
+                      <td style={{ whiteSpace: 'nowrap' }}>
+                        {formatIndoDate(t.date)}
+                        {t.time ? `, ${t.time}` : ''}
                       </td>
                       <td>
-                        <span className="rekap-status-ok">{t.status || 'Berhasil'}</span>
+                        <span className={`rekap-tg ${inc ? 'm' : 'o'}`}>
+                          {t.category || meta.label}
+                        </span>
+                      </td>
+                      <td>{t.party?.trim() ? t.party : '-'}</td>
+                      <td>{t.note?.trim() ? t.note : '-'}</td>
+                      <td className={`r rekap-am ${inc ? 'in' : 'out'}`}>
+                        {inc ? '+' : '-'}
+                        {rp(t.amount)}
                       </td>
                     </tr>
                   );
@@ -1382,7 +1592,86 @@ export const RekapKeuanganView: React.FC<RekapKeuanganViewProps> = ({
             </table>
           </div>
         )}
-      </div>
+      </section>
+
+      {/* Sync Google Sheets Modal */}
+      {sheetsOpen && (
+        <div
+          className="uwang-sheet"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Sync Google Sheets"
+        >
+          <div className="uwang-bd" onClick={() => setSheetsOpen(false)} />
+          <form className="uwang-pn" onSubmit={(e) => void handleSubmitAppsScript(e)}>
+            <div className="uwang-grab" />
+            <h3>Sync Google Sheets</h3>
+            <p style={{ fontSize: 13, marginBottom: 14, color: 'var(--mut)' }}>
+              Tempel URL Web App Google Apps Script Anda untuk mengirim data periode ini (5
+              sheet) secara langsung lewat POST, atau salin CSV lalu tempel ke Google Sheets baru.
+            </p>
+            <div className="uwang-flds">
+              <label className="uwang-f w">
+                <span>URL Web App Google Apps Script</span>
+                <input
+                  type="url"
+                  value={sheetsUrl}
+                  placeholder="https://script.google.com/macros/s/.../exec"
+                  onChange={(e) => setSheetsUrl(e.target.value)}
+                />
+              </label>
+            </div>
+            <div
+              style={{
+                display: 'flex',
+                gap: 8,
+                flexWrap: 'wrap',
+                marginTop: 12,
+                paddingTop: 12,
+                borderTop: '1px dashed var(--line)',
+              }}
+            >
+              <button
+                type="button"
+                className="rekap-btn gs sm"
+                onPointerDown={spawnRipple}
+                onClick={() => void handleCopyCsvAndOpenSheets()}
+              >
+                Salin CSV ({orderedTx.length} Baris)
+              </button>
+              <a
+                href="https://sheets.new"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rekap-btn sm"
+              >
+                Buka Google Sheets Baru
+              </a>
+            </div>
+            <div className="uwang-err" role="alert">
+              {sheetsErr}
+            </div>
+            <div className="uwang-row-end">
+              <button
+                type="button"
+                className="uwang-btn ghost"
+                onPointerDown={spawnRipple}
+                onClick={() => setSheetsOpen(false)}
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                className="uwang-btn pri"
+                disabled={sheetsSending}
+                onPointerDown={spawnRipple}
+              >
+                {sheetsSending ? 'Mengirim...' : 'Kirim ke Apps Script'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 };

@@ -199,6 +199,7 @@ export type RekapPeriodMode =
 export type RekapCategoryKey =
   | 'all'
   | 'income'
+  | 'expense'
   | 'material'
   | 'wage'
   | 'transport'
@@ -206,6 +207,7 @@ export type RekapCategoryKey =
   | 'other';
 
 export type FormKind =
+  | 'tx'
   | 'income'
   | 'expense'
   | 'min'
@@ -303,4 +305,5 @@ export type IconName =
   | 'up'
   | 'out'
   | 'tool'
-  | 'warn';
+  | 'warn'
+  | 'scale';

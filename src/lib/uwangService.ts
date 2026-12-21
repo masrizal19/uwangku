@@ -629,6 +629,7 @@ export const uwangService = {
       party: string;
       method: string;
       date: string;
+      time?: string;
       note: string;
       receipt_url?: string | null;
       receipt_id?: string | null;

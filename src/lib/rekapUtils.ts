@@ -21,26 +21,27 @@ export const INDO_MONTHS = [
 ] as const;
 
 export const PERIOD_OPTIONS: { value: RekapPeriodMode; label: string }[] = [
-  { value: 'all', label: 'Semua' },
   { value: 'today', label: 'Hari Ini' },
   { value: 'week', label: 'Minggu Ini' },
   { value: 'project_week', label: 'Pilih Minggu Proyek' },
   { value: 'month', label: 'Bulan Ini' },
   { value: 'year', label: 'Tahun Ini' },
-  { value: 'custom', label: 'Custom Tanggal' },
+  { value: 'all', label: 'Semua Periode' },
+  { value: 'custom', label: 'Rentang Tanggal' },
 ];
 
 export const CATEGORY_OPTIONS: { value: RekapCategoryKey; label: string }[] = [
   { value: 'all', label: 'Semua Transaksi' },
   { value: 'income', label: 'Dana Masuk' },
+  { value: 'expense', label: 'Pengeluaran' },
+  { value: 'wage', label: 'Upah Tukang' },
   { value: 'material', label: 'Pembelian Material' },
-  { value: 'wage', label: 'Pembayaran Upah' },
   { value: 'transport', label: 'Transportasi' },
   { value: 'operational', label: 'Operasional' },
-  { value: 'other', label: 'Lain-lain' },
+  { value: 'other', label: 'Pengeluaran Lainnya' },
 ];
 
-export type CanonicalCategory = Exclude<RekapCategoryKey, 'all'>;
+export type CanonicalCategory = Exclude<RekapCategoryKey, 'all' | 'expense'>;
 
 export interface CategoryMeta {
   key: CanonicalCategory;
@@ -135,6 +136,9 @@ export function matchesRekapCategory(
   if (filter === 'all') return true;
   if (filter === 'income') {
     return tx.type === 'income' || getCanonicalCategory(tx.category, tx.type) === 'income';
+  }
+  if (filter === 'expense') {
+    return tx.type === 'expense';
   }
   if (tx.type === 'income') return false;
   return getCanonicalCategory(tx.category, tx.type) === filter;

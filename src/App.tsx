@@ -455,7 +455,7 @@ export default function App() {
   const handleSearch = useCallback(
     (q: string) => {
       setSearchQuery(q);
-      if (page !== 'fin') {
+      if (page !== 'fin' && page !== 'rekap') {
         setPage('fin');
         setAnimKey((k) => k + 1);
       }
@@ -656,6 +656,67 @@ export default function App() {
         };
 
       switch (kind) {
+        case 'tx':
+          setSheetConfig({
+            title: 'Buat Transaksi Baru',
+            fields: [
+              sel(
+                'type',
+                'Jenis',
+                [
+                  { value: 'income', label: 'Dana Masuk' },
+                  { value: 'expense', label: 'Pengeluaran' },
+                ],
+                arg === 'expense' ? 'expense' : 'income',
+              ),
+              sel('category', 'Kategori', [
+                'Pembayaran Termin',
+                'Pembelian Material',
+                'Upah Tukang',
+                'Transportasi',
+                'Konsumsi',
+                'Operasional',
+                'Lainnya',
+              ]),
+              txt('party', 'Pihak / Sumber / Penerima', true),
+              money('amount', 'Nominal (Rp)'),
+              dateField(),
+              { n: 'time', l: 'Jam', t: 'time', v: nowTime(), r: true },
+              sel('method', 'Metode bayar', PAYMENT_METHODS),
+              area('note', 'Keterangan'),
+              { n: 'receipt_file', l: 'Resi / Nota (opsional)', t: 'file', accept: 'image/*,.pdf' },
+            ],
+            onSave: wrap(async (v, validPid) => {
+              let receipt_url: string | undefined;
+              let receipt_id: string | undefined;
+              if (v.receipt_file instanceof File) {
+                const uploaded = await uwangService.uploadReceipt(v.receipt_file, {
+                  project_id: validPid,
+                });
+                receipt_url = uploaded.url;
+                receipt_id = uploaded.id;
+              }
+              const txType = String(v.type) === 'expense' ? 'expense' : 'income';
+              await uwangService.addTx(
+                validPid,
+                activeProject?.wallet_id || `w_${validPid}`,
+                txType,
+                {
+                  amount: Number(v.amount),
+                  category: String(v.category),
+                  party: String(v.party),
+                  method: String(v.method || 'Tunai'),
+                  date: String(v.date || today()),
+                  time: String(v.time || nowTime()),
+                  note: String(v.note || ''),
+                  receipt_url,
+                  receipt_id,
+                },
+              );
+            }),
+          });
+          return;
+
         case 'income':
           setSheetConfig({
             title: 'Dana Masuk',
@@ -1525,7 +1586,7 @@ export default function App() {
         onOpenNotifications={handleOpenNotifications}
         onOpenExport={handleOpenExport}
         onOpenMutasi={handleOpenMutasi}
-        onCreateProject={() => openForm('project')}
+        onCreateProject={() => openForm(page === 'rekap' ? 'tx' : 'project')}
         onReload={() => {
           setError(null);
           void refetch(user, pidRef.current);
@@ -1698,9 +1759,13 @@ export default function App() {
             workers={bundle.workers}
             pays={bundle.pays}
             reports={bundle.reports}
+            walletSummary={walletSummary}
+            searchQuery={searchQuery}
             exportVersion={exportVersion}
             onRefresh={handleRefreshExport}
             onOpenForm={openForm}
+            onAllocate={handleAllocate}
+            onSearchChange={setSearchQuery}
             onNotify={showToast}
           />
         )}

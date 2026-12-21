@@ -162,6 +162,10 @@ function renderPaths(name: IconName) {
           <path d="M12 10v4M12 17h.01" />
         </>
       );
+    case 'scale':
+      return (
+        <path d="M12 4v16M5 8h14M5 8l-2 6a3 3 0 0 0 4 0zM19 8l-2 6a3 3 0 0 0 4 0z" />
+      );
   }
 }
 
