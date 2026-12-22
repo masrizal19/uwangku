@@ -5,6 +5,8 @@ import {
   Project,
   ProjectBundle,
   Transaction,
+  TxSortDir,
+  TxSortField,
   User,
   Worker,
   WorkerPayment,
@@ -30,6 +32,13 @@ import {
   isWageTxCategory,
   toYmdLocal,
 } from '../lib/rekapUtils';
+import {
+  TX_SORT_OPTIONS,
+  exportRekapJpeg,
+  readStoredTxSort,
+  saveStoredTxSort,
+  sortTxList,
+} from '../lib/txSort';
 import { rp, storage } from '../lib/store';
 import {
   UwangApiError,
@@ -138,9 +147,15 @@ function triggerBlobDownload(blob: Blob, filename: string) {
 }
 
 export const StandaloneExportPage: React.FC = () => {
-  const [params, setParams] = useState<NormalizedExportParams>(() =>
-    parseExportQueryParams(window.location.search),
-  );
+  const [params, setParams] = useState<NormalizedExportParams>(() => {
+    const parsed = parseExportQueryParams(window.location.search);
+    const sp = new URLSearchParams(window.location.search || '');
+    if (!sp.has('sort') && !sp.has('dir')) {
+      const stored = readStoredTxSort({ projectId: parsed.project_id });
+      return { ...parsed, sort: stored.sort, dir: stored.dir };
+    }
+    return parsed;
+  });
   const [user, setUser] = useState<User | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [bundle, setBundle] = useState<ProjectBundle>(EMPTY_BUNDLE);
@@ -170,11 +185,16 @@ export const StandaloneExportPage: React.FC = () => {
         to: next.to,
         mode: next.mode,
         wk: next.wk,
+        sort: next.sort,
+        dir: next.dir,
       });
       const nextUrl = `${window.location.pathname}${qs ? `?${qs}` : ''}`;
       window.history.replaceState(null, '', nextUrl);
       if (next.project_id) {
         setActiveProjectId(next.project_id);
+      }
+      if (patch.sort !== undefined || patch.dir !== undefined) {
+        saveStoredTxSort(next.sort, next.dir, { projectId: next.project_id });
       }
       return next;
     });
@@ -195,7 +215,10 @@ export const StandaloneExportPage: React.FC = () => {
       const meUser = await uwangService.me();
       setUser(meUser);
 
-      const synced = await uwangService.sync(targetProjectId || null);
+      const synced = await uwangService.sync(targetProjectId || null, {
+        sort: params.sort,
+        dir: params.dir,
+      });
       if (synced.user) setUser(synced.user);
 
       const ownedProjects = Array.isArray(synced.projects) ? synced.projects : [];
@@ -219,7 +242,10 @@ export const StandaloneExportPage: React.FC = () => {
         '';
 
       if (effectivePid && effectivePid !== targetProjectId) {
-        const follow = await uwangService.sync(effectivePid);
+        const follow = await uwangService.sync(effectivePid, {
+          sort: params.sort,
+          dir: params.dir,
+        });
         setBundle(follow.bundle);
         updateParams({ project_id: effectivePid });
       } else {
@@ -293,14 +319,12 @@ export const StandaloneExportPage: React.FC = () => {
 
   const filteredTx: Transaction[] = useMemo(
     () =>
-      bundle.tx
-        .filter((t) => isDateInRange(t.date, range))
-        .sort((a, b) => {
-          const ord = (b.display_order || 0) - (a.display_order || 0);
-          if (ord !== 0) return ord;
-          return `${b.date || ''} ${b.time || ''}`.localeCompare(`${a.date || ''} ${a.time || ''}`);
-        }),
-    [bundle.tx, range],
+      sortTxList(
+        bundle.tx.filter((t) => isDateInRange(t.date, range)),
+        params.sort,
+        params.dir,
+      ),
+    [bundle.tx, range, params.sort, params.dir],
   );
 
   // Anti-double counting: 5 cards strictly from uwang_transactions
@@ -377,6 +401,8 @@ export const StandaloneExportPage: React.FC = () => {
           to: params.to,
           mode: params.mode,
           wk: params.wk,
+          sort: params.sort,
+          dir: params.dir,
         },
         'csv',
       );
@@ -447,6 +473,28 @@ export const StandaloneExportPage: React.FC = () => {
     }
   };
 
+  const handleDownloadJpeg = async () => {
+    if (!activeProject) return;
+    setBusyAction('jpeg');
+    try {
+      const slug = activeProject.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+      await exportRekapJpeg({
+        projectName: activeProject.name,
+        periodLabel: range.label,
+        sort: params.sort,
+        dir: params.dir,
+        summary,
+        tx: filteredTx,
+        filename: `uwang-${params.kind}-${slug}.jpg`,
+      });
+      showNotice(`JPEG ${params.kind} berhasil diunduh`);
+    } catch (err) {
+      showNotice(err instanceof Error ? err.message : 'Gagal membuat JPEG export', true);
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
   const handleOpenBackendPhp = async () => {
     if (!activeProject) return;
     setBusyAction('php');
@@ -460,6 +508,8 @@ export const StandaloneExportPage: React.FC = () => {
           to: params.to,
           mode: params.mode,
           wk: params.wk,
+          sort: params.sort,
+          dir: params.dir,
         },
         { target: 'backend' },
       );
@@ -468,6 +518,7 @@ export const StandaloneExportPage: React.FC = () => {
         err instanceof Error ? err.message : 'Gagal membuka halaman export PHP',
         true,
       );
+    } finally {
       setBusyAction(null);
     }
   };
@@ -592,7 +643,7 @@ export const StandaloneExportPage: React.FC = () => {
             </button>
             <button
               type="button"
-              disabled={busyAction === 'csv' || !activeProject}
+              disabled={busyAction !== null || !activeProject}
               onClick={() => void handleDownloadCsv()}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-900 text-slate-900 text-sm font-semibold shadow-[2px_2px_0_#0f172a] hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
             >
@@ -601,7 +652,16 @@ export const StandaloneExportPage: React.FC = () => {
             </button>
             <button
               type="button"
-              disabled={busyAction === 'php' || !activeProject}
+              disabled={busyAction !== null || !activeProject}
+              onClick={() => void handleDownloadJpeg()}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-900 text-slate-900 text-sm font-semibold shadow-[2px_2px_0_#0f172a] hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
+            >
+              <Icon name="down" color="#0f172a" size={14} strokeWidth={2.2} />
+              {busyAction === 'jpeg' ? 'Menyiapkan...' : 'Export JPEG'}
+            </button>
+            <button
+              type="button"
+              disabled={busyAction !== null || !activeProject}
               onClick={() => void handleOpenBackendPhp()}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
             >
@@ -785,6 +845,42 @@ export const StandaloneExportPage: React.FC = () => {
               <option value="A4">A4</option>
               <option value="F4">F4</option>
               <option value="Letter">Letter</option>
+            </select>
+          </label>
+
+          <label className="flex flex-col gap-1">
+            <span className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+              Sort By
+            </span>
+            <select
+              value={params.sort}
+              onChange={(e) => {
+                const nextSort = e.target.value as TxSortField;
+                const defaultDir: TxSortDir =
+                  nextSort === 'name' || nextSort === 'type' ? 'asc' : 'desc';
+                updateParams({ sort: nextSort, dir: defaultDir });
+              }}
+              className="border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm bg-white"
+            >
+              {TX_SORT_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="flex flex-col gap-1">
+            <span className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+              Arah Urutan
+            </span>
+            <select
+              value={params.dir}
+              onChange={(e) => updateParams({ dir: e.target.value as TxSortDir })}
+              className="border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm bg-white"
+            >
+              <option value="desc">Descending (↓)</option>
+              <option value="asc">Ascending (↑)</option>
             </select>
           </label>
 

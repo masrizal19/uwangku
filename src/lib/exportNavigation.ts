@@ -1,3 +1,10 @@
+import { TxSortDir, TxSortField } from '../types';
+import {
+  DEFAULT_TX_DIR,
+  DEFAULT_TX_SORT,
+  normalizeTxSortDir,
+  normalizeTxSortField,
+} from './txSort';
 import {
   ALLOCATE_API_URL,
   EXPORT_API_BASE_URL,
@@ -21,6 +28,8 @@ export interface ExportNavParams {
   to?: string;
   mode?: ExportMode;
   wk?: string;
+  sort?: TxSortField;
+  dir?: TxSortDir;
 }
 
 export interface ExportSettingPayload {
@@ -47,6 +56,8 @@ export interface NormalizedExportParams {
   to: string;
   mode: ExportMode;
   wk: string;
+  sort: TxSortField;
+  dir: TxSortDir;
 }
 
 function isValidYmd(v: string | null | undefined): boolean {
@@ -63,7 +74,9 @@ export function normalizeExportParams(input: ExportNavParams = {}): NormalizedEx
   const wk = (input.wk || 'all').trim() || 'all';
   const from = isValidYmd(input.from) ? String(input.from).trim() : '';
   const to = isValidYmd(input.to) ? String(input.to).trim() : '';
-  return { project_id, kind, period, from, to, mode, wk };
+  const sort = input.sort ? normalizeTxSortField(input.sort) : DEFAULT_TX_SORT;
+  const dir = input.dir ? normalizeTxSortDir(input.dir) : DEFAULT_TX_DIR;
+  return { project_id, kind, period, from, to, mode, wk, sort, dir };
 }
 
 export function buildExportQueryString(input: ExportNavParams = {}): string {
@@ -76,6 +89,8 @@ export function buildExportQueryString(input: ExportNavParams = {}): string {
   if (p.to) qs.set('to', p.to);
   qs.set('mode', p.mode);
   qs.set('wk', p.wk);
+  qs.set('sort', p.sort);
+  qs.set('dir', p.dir);
   return qs.toString();
 }
 
@@ -102,6 +117,8 @@ export function parseExportQueryParams(search: string): NormalizedExportParams {
     to: sp.get('to') || '',
     mode: rawMode === 'bukti' ? 'bukti' : 'rekap',
     wk: sp.get('wk') || 'all',
+    sort: sp.get('sort') ? normalizeTxSortField(sp.get('sort')) : undefined,
+    dir: sp.get('dir') ? normalizeTxSortDir(sp.get('dir')) : undefined,
   });
 }
 

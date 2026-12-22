@@ -9,6 +9,8 @@ import {
   RekapCategoryKey,
   RekapPeriodMode,
   Transaction,
+  TxSortDir,
+  TxSortField,
   WalletBucket,
   WalletSummary,
   Worker,
@@ -33,12 +35,21 @@ import {
   resolvePeriodRange,
   resolveProjectStartDate,
 } from '../lib/rekapUtils';
+import {
+  DEFAULT_TX_DIR,
+  DEFAULT_TX_SORT,
+  exportRekapJpeg,
+  readStoredTxSort,
+  saveStoredTxSort,
+  sortTxList,
+} from '../lib/txSort';
 import { rp, spawnRipple, storage } from '../lib/store';
 import { uwangService } from '../lib/uwangService';
 import { computeWalletSummaryFromTx } from '../lib/walletSummary';
 import { ExportKind, ExportPeriod, navigateToExport } from '../lib/exportNavigation';
 import { EmptyProjectCard } from './EmptyProjectCard';
 import { C, Icon } from './Icons';
+import { TxSortMenu } from './TxSortMenu';
 
 interface RekapKeuanganViewProps {
   project: Project | undefined;
@@ -50,22 +61,16 @@ interface RekapKeuanganViewProps {
   reports: DailyReport[];
   walletSummary?: WalletSummary | null;
   searchQuery?: string;
+  txSort?: TxSortField;
+  txDir?: TxSortDir;
   exportVersion?: number;
   onRefresh: () => Promise<void>;
+  onChangeTxSort?: (sort: TxSortField, dir: TxSortDir) => void;
   onOpenForm: (kind: FormKind, arg?: string) => void;
   onAllocate?: (bucket: WalletBucket) => void;
   onSearchChange?: (q: string) => void;
   onNotify: (msg: string, bad?: boolean) => void;
 }
-
-type SortMode = 'new' | 'old' | 'big' | 'small' | 'manual';
-
-const SORT_OPTIONS: { value: Exclude<SortMode, 'manual'>; label: string }[] = [
-  { value: 'new', label: 'Terbaru dulu' },
-  { value: 'old', label: 'Terlama dulu' },
-  { value: 'big', label: 'Nominal terbesar' },
-  { value: 'small', label: 'Nominal terkecil' },
-];
 
 const LOG_LABELS: Record<MaterialTx['type'], string> = {
   in: 'Masuk',
@@ -76,27 +81,14 @@ const LOG_LABELS: Record<MaterialTx['type'], string> = {
 const ORDER_STORAGE_PREFIX = 'uwang_tx_order_';
 const GS_URL_STORAGE_KEY = 'uwang_gs';
 
-function sortTransactions(
+function sortManualTransactions(
   list: Transaction[],
-  sortMode: SortMode,
   orderMap: Record<string, number>,
 ): Transaction[] {
-  const copy = [...list];
-  return copy.sort((a, b) => {
-    if (sortMode === 'manual') {
-      const oa = orderMap[a.id] ?? a.display_order ?? 0;
-      const ob = orderMap[b.id] ?? b.display_order ?? 0;
-      if (ob !== oa) return ob - oa;
-    } else if (sortMode === 'old') {
-      const cmp = `${a.date || ''} ${a.time || ''}`.localeCompare(`${b.date || ''} ${b.time || ''}`);
-      if (cmp !== 0) return cmp;
-    } else if (sortMode === 'big') {
-      const diff = (Number(b.amount) || 0) - (Number(a.amount) || 0);
-      if (diff !== 0) return diff;
-    } else if (sortMode === 'small') {
-      const diff = (Number(a.amount) || 0) - (Number(b.amount) || 0);
-      if (diff !== 0) return diff;
-    }
+  return [...list].sort((a, b) => {
+    const oa = orderMap[a.id] ?? a.display_order ?? 0;
+    const ob = orderMap[b.id] ?? b.display_order ?? 0;
+    if (ob !== oa) return ob - oa;
     return `${b.date || ''} ${b.time || ''}`.localeCompare(`${a.date || ''} ${a.time || ''}`);
   });
 }
@@ -164,8 +156,11 @@ export const RekapKeuanganView: React.FC<RekapKeuanganViewProps> = ({
   reports,
   walletSummary,
   searchQuery = '',
+  txSort,
+  txDir,
   exportVersion = 0,
   onRefresh,
+  onChangeTxSort,
   onOpenForm,
   onAllocate,
   onSearchChange,
@@ -178,8 +173,10 @@ export const RekapKeuanganView: React.FC<RekapKeuanganViewProps> = ({
   const [categoryFilter, setCategoryFilter] = useState<RekapCategoryKey>('all');
   const [localSearch, setLocalSearch] = useState<string>(searchQuery);
   const [viewMode, setViewMode] = useState<'tree' | 'table'>('tree');
-  const [sortMode, setSortMode] = useState<SortMode>('new');
-  const [sortMenuOpen, setSortMenuOpen] = useState(false);
+  const [localSortPref, setLocalSortPref] = useState(() =>
+    readStoredTxSort({ projectId: project?.id }),
+  );
+  const [manualMode, setManualMode] = useState(false);
 
   const [isReordering, setIsReordering] = useState(false);
   const [draftOrderIds, setDraftOrderIds] = useState<string[]>([]);
@@ -187,8 +184,10 @@ export const RekapKeuanganView: React.FC<RekapKeuanganViewProps> = ({
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [localOrderMap, setLocalOrderMap] = useState<Record<string, number>>({});
 
+  const [exportingFullTarget, setExportingFullTarget] = useState<string | null>(null);
   const [exportingExcel, setExportingExcel] = useState(false);
   const [exportingCsv, setExportingCsv] = useState(false);
+  const [exportingJpeg, setExportingJpeg] = useState(false);
   const [sheetsOpen, setSheetsOpen] = useState(false);
   const [sheetsUrl, setSheetsUrl] = useState<string>(() => {
     try {
@@ -201,7 +200,19 @@ export const RekapKeuanganView: React.FC<RekapKeuanganViewProps> = ({
   const [sheetsErr, setSheetsErr] = useState('');
   const [collapsedNodes, setCollapsedNodes] = useState<Set<string>>(() => new Set());
   const autoInitRef = useRef<string>('');
-  const sortWrapRef = useRef<HTMLDivElement | null>(null);
+
+  const activeSort: TxSortField = txSort || localSortPref.sort || DEFAULT_TX_SORT;
+  const activeDir: TxSortDir = txDir || localSortPref.dir || DEFAULT_TX_DIR;
+
+  const handleSortChange = (nextSort: TxSortField, nextDir: TxSortDir) => {
+    setManualMode(false);
+    setLocalSortPref({ sort: nextSort, dir: nextDir });
+    if (onChangeTxSort) {
+      onChangeTxSort(nextSort, nextDir);
+    } else {
+      saveStoredTxSort(nextSort, nextDir, { projectId: project?.id });
+    }
+  };
 
   useEffect(() => {
     setLocalSearch(searchQuery);
@@ -212,26 +223,8 @@ export const RekapKeuanganView: React.FC<RekapKeuanganViewProps> = ({
     setLocalOrderMap(pid ? getLocalOrderMap(pid) : {});
     setIsReordering(false);
     setDraftOrderIds([]);
-    setSortMenuOpen(false);
+    setManualMode(false);
   }, [project?.id, exportVersion]);
-
-  useEffect(() => {
-    if (!sortMenuOpen) return;
-    const onDocClick = (e: MouseEvent) => {
-      if (sortWrapRef.current && !sortWrapRef.current.contains(e.target as Node)) {
-        setSortMenuOpen(false);
-      }
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setSortMenuOpen(false);
-    };
-    document.addEventListener('click', onDocClick);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('click', onDocClick);
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [sortMenuOpen]);
 
   // Smart default: 'month' when current month has data, else 'all'
   useEffect(() => {
@@ -304,8 +297,10 @@ export const RekapKeuanganView: React.FC<RekapKeuanganViewProps> = ({
           .toLowerCase()
           .includes(q);
       });
-    return sortTransactions(matched, sortMode, localOrderMap);
-  }, [periodTx, categoryFilter, localSearch, sortMode, localOrderMap]);
+    return manualMode
+      ? sortManualTransactions(matched, localOrderMap)
+      : sortTxList(matched, activeSort, activeDir);
+  }, [periodTx, categoryFilter, localSearch, manualMode, localOrderMap, activeSort, activeDir]);
 
   const orderedTx = useMemo(() => {
     if (!isReordering || draftOrderIds.length === 0) return filteredTx;
@@ -462,7 +457,7 @@ export const RekapKeuanganView: React.FC<RekapKeuanganViewProps> = ({
       dMap.get(cleanDate)!.push(t);
     }
 
-    const asc = sortMode === 'old';
+    const asc = !manualMode && (activeSort === 'date' || activeSort === 'created') && activeDir === 'asc';
     const out: YearGroup[] = [];
     const sortedYears = Array.from(yearsMap.keys()).sort((a, b) =>
       asc ? a.localeCompare(b, undefined, { numeric: true }) : b.localeCompare(a, undefined, { numeric: true }),
@@ -504,7 +499,7 @@ export const RekapKeuanganView: React.FC<RekapKeuanganViewProps> = ({
       out.push({ key: `y-${year}`, year, months });
     }
     return out;
-  }, [orderedTx, projectStartDate, sortMode]);
+  }, [orderedTx, projectStartDate, manualMode, activeSort, activeDir]);
 
   if (!project) {
     return <EmptyProjectCard onCreateProject={() => onOpenForm('project')} />;
@@ -527,12 +522,11 @@ export const RekapKeuanganView: React.FC<RekapKeuanganViewProps> = ({
   };
 
   const handleStartManualReorder = () => {
-    setSortMenuOpen(false);
     if (filteredTx.length < 2) {
       onNotify('Minimal 2 transaksi untuk mengatur urutan manual', true);
       return;
     }
-    setSortMode('manual');
+    setManualMode(true);
     setDraftOrderIds(filteredTx.map((t) => t.id));
     setIsReordering(true);
     setViewMode('table');
@@ -608,19 +602,27 @@ export const RekapKeuanganView: React.FC<RekapKeuanganViewProps> = ({
       to: mappedPeriod === 'range' ? periodRange.end || customEnd || '' : '',
       mode: 'rekap' as const,
       wk: periodMode === 'project_week' ? String(selectedWeek) : 'all',
+      sort: activeSort,
+      dir: activeDir,
     };
   };
 
-  const handleOpenFullExport = (
+  const handleOpenFullExport = async (
     kind: ExportKind = 'mutasi',
     target: 'public' | 'backend' = 'backend',
+    buttonKey: string = kind,
   ) => {
-    void navigateToExport(buildExportQueryPayload(kind), { target }).catch((err) => {
+    setExportingFullTarget(buttonKey);
+    try {
+      await navigateToExport(buildExportQueryPayload(kind), { target });
+    } catch (err) {
       onNotify(
         err instanceof Error ? err.message : 'Gagal membuka halaman export',
         true,
       );
-    });
+    } finally {
+      setExportingFullTarget(null);
+    }
   };
 
   const buildSheetsMatrices = () => {
@@ -767,6 +769,27 @@ export const RekapKeuanganView: React.FC<RekapKeuanganViewProps> = ({
     }
   };
 
+  // Export 3b: JPEG Image
+  const handleExportJpeg = async () => {
+    setExportingJpeg(true);
+    try {
+      await exportRekapJpeg({
+        projectName: project.name,
+        periodLabel: periodRange.periodLabel,
+        sort: activeSort,
+        dir: activeDir,
+        summary,
+        tx: orderedTx,
+        filename: `UWANG_rekap_${slug}.jpg`,
+      });
+      onNotify('Gambar JPEG rekap berhasil diunduh');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Gagal mengekspor JPEG', true);
+    } finally {
+      setExportingJpeg(false);
+    }
+  };
+
   // Export 4: Google Sheets Sync (Apps Script POST + Clipboard CSV fallback)
   const handleCopyCsvAndOpenSheets = async () => {
     const csv = buildCsvContent(orderedTx);
@@ -876,26 +899,29 @@ export const RekapKeuanganView: React.FC<RekapKeuanganViewProps> = ({
           <button
             type="button"
             className="rekap-btn pri"
+            disabled={exportingFullTarget !== null}
             onPointerDown={spawnRipple}
-            onClick={() => handleOpenFullExport('mutasi', 'backend')}
+            onClick={() => void handleOpenFullExport('mutasi', 'backend', 'mutasi')}
           >
-            Cetak / Export Mutasi
+            {exportingFullTarget === 'mutasi' ? 'Membuka...' : 'Cetak / Export Mutasi'}
           </button>
           <button
             type="button"
             className="rekap-btn"
+            disabled={exportingFullTarget !== null}
             onPointerDown={spawnRipple}
-            onClick={() => handleOpenFullExport('upah', 'backend')}
+            onClick={() => void handleOpenFullExport('upah', 'backend', 'upah')}
           >
-            Export Upah
+            {exportingFullTarget === 'upah' ? 'Membuka...' : 'Export Upah'}
           </button>
           <button
             type="button"
             className="rekap-btn"
+            disabled={exportingFullTarget !== null}
             onPointerDown={spawnRipple}
-            onClick={() => handleOpenFullExport('barang', 'backend')}
+            onClick={() => void handleOpenFullExport('barang', 'backend', 'barang')}
           >
-            Export Barang
+            {exportingFullTarget === 'barang' ? 'Membuka...' : 'Export Barang'}
           </button>
           <button
             type="button"
@@ -917,6 +943,15 @@ export const RekapKeuanganView: React.FC<RekapKeuanganViewProps> = ({
           </button>
           <button
             type="button"
+            className="rekap-btn"
+            disabled={exportingJpeg}
+            onPointerDown={spawnRipple}
+            onClick={() => void handleExportJpeg()}
+          >
+            {exportingJpeg ? 'Membuat JPEG...' : 'Ekspor JPEG'}
+          </button>
+          <button
+            type="button"
             className="rekap-btn gs"
             onPointerDown={spawnRipple}
             onClick={() => {
@@ -929,10 +964,11 @@ export const RekapKeuanganView: React.FC<RekapKeuanganViewProps> = ({
           <button
             type="button"
             className="rekap-btn"
+            disabled={exportingFullTarget !== null}
             onPointerDown={spawnRipple}
-            onClick={() => handleOpenFullExport('mutasi', 'backend')}
+            onClick={() => void handleOpenFullExport('mutasi', 'backend', 'php')}
           >
-            Versi PHP
+            {exportingFullTarget === 'php' ? 'Membuka...' : 'Versi PHP'}
           </button>
         </div>
       </div>
@@ -1286,47 +1322,17 @@ export const RekapKeuanganView: React.FC<RekapKeuanganViewProps> = ({
                 </button>
               </>
             ) : (
-              <div className="rekap-rel" ref={sortWrapRef}>
-                <button
-                  type="button"
-                  className="rekap-btn"
-                  aria-expanded={sortMenuOpen}
-                  onPointerDown={spawnRipple}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setSortMenuOpen((v) => !v);
-                  }}
-                >
-                  Atur Urutan
-                </button>
-                {sortMenuOpen && (
-                  <div className="rekap-pop" role="menu" aria-label="Urutan Mutasi Dana">
-                    {SORT_OPTIONS.map((opt) => (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        role="menuitem"
-                        className={sortMode === opt.value ? 'on' : ''}
-                        onClick={() => {
-                          setSortMode(opt.value);
-                          setSortMenuOpen(false);
-                        }}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                    <div className="rekap-pop-div" />
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className={sortMode === 'manual' ? 'on' : ''}
-                      onClick={handleStartManualReorder}
-                    >
-                      Atur Posisi Manual (Drag)
-                    </button>
-                  </div>
-                )}
-              </div>
+              <TxSortMenu
+                sort={activeSort}
+                dir={activeDir}
+                manualActive={manualMode}
+                onChange={handleSortChange}
+                extraMenuItem={{
+                  label: 'Atur Posisi Manual (Drag)',
+                  active: manualMode,
+                  onClick: handleStartManualReorder,
+                }}
+              />
             )}
 
             <div className="rekap-seg" role="tablist" aria-label="Mode tampilan mutasi dana">

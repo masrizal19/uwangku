@@ -6,6 +6,8 @@ import {
   Project,
   RekapPeriodMode,
   Transaction,
+  TxSortDir,
+  TxSortField,
   WalletBucket,
   WalletSummary,
   WorkerPayment,
@@ -15,6 +17,14 @@ import {
   isDateInRange,
   resolvePeriodRange,
 } from '../lib/rekapUtils';
+import {
+  DEFAULT_TX_DIR,
+  DEFAULT_TX_SORT,
+  getTxSortLabel,
+  readStoredTxSort,
+  saveStoredTxSort,
+  sortTxList,
+} from '../lib/txSort';
 import { computeWalletSummaryFromTx } from '../lib/walletSummary';
 import { isWageCategory, rp, spawnRipple } from '../lib/store';
 import { navigateToExport } from '../lib/exportNavigation';
@@ -22,6 +32,7 @@ import { resolveSafeMediaUrl } from '../lib/uwangApi';
 import { uwangService } from '../lib/uwangService';
 import { EmptyProjectCard } from './EmptyProjectCard';
 import { C, Icon } from './Icons';
+import { TxSortMenu } from './TxSortMenu';
 
 interface FinancePageProps {
   project: Project | undefined;
@@ -30,9 +41,12 @@ interface FinancePageProps {
   walletSummary: WalletSummary | null;
   filter: FinanceFilter;
   searchQuery: string;
+  sort?: TxSortField;
+  dir?: TxSortDir;
   busy?: boolean;
   selectionVersion?: number;
   onFilterChange: (f: FinanceFilter) => void;
+  onChangeSort?: (sort: TxSortField, dir: TxSortDir) => void;
   onOpenForm: (kind: FormKind, arg?: string) => void;
   onAllocate: (bucket: WalletBucket) => void;
   onDeleteTx: (t: Transaction) => void;
@@ -55,9 +69,12 @@ export const FinancePage: React.FC<FinancePageProps> = ({
   walletSummary,
   filter,
   searchQuery,
+  sort,
+  dir,
   busy = false,
   selectionVersion = 0,
   onFilterChange,
+  onChangeSort,
   onOpenForm,
   onAllocate,
   onDeleteTx,
@@ -72,8 +89,24 @@ export const FinancePage: React.FC<FinancePageProps> = ({
   const [periodMode, setPeriodMode] = useState<RekapPeriodMode>('all');
   const [customStart, setCustomStart] = useState<string>('');
   const [customEnd, setCustomEnd] = useState<string>('');
+  const [exportingMutasi, setExportingMutasi] = useState(false);
+  const [localSortPref, setLocalSortPref] = useState(() =>
+    readStoredTxSort({ projectId: project?.id }),
+  );
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const selectAllRef = useRef<HTMLInputElement | null>(null);
+
+  const activeSort: TxSortField = sort || localSortPref.sort || DEFAULT_TX_SORT;
+  const activeDir: TxSortDir = dir || localSortPref.dir || DEFAULT_TX_DIR;
+
+  const handleSortChange = (nextSort: TxSortField, nextDir: TxSortDir) => {
+    setLocalSortPref({ sort: nextSort, dir: nextDir });
+    if (onChangeSort) {
+      onChangeSort(nextSort, nextDir);
+    } else {
+      saveStoredTxSort(nextSort, nextDir, { projectId: project?.id });
+    }
+  };
 
   const periodRange = useMemo(
     () =>
@@ -88,25 +121,19 @@ export const FinancePage: React.FC<FinancePageProps> = ({
   );
 
   const q = searchQuery.toLowerCase();
-  const filtered = useMemo(
-    () =>
-      [...tx]
-        .filter((t) => isDateInRange(t.date, periodRange))
-        .filter(
-          (t) =>
-            (filter === 'all' ||
-              (filter === 'wage'
-                ? t.type === 'expense' && isWageCategory(t.category)
-                : t.type === filter)) &&
-            (!q || `${t.category} ${t.party} ${t.note} ${t.date}`.toLowerCase().includes(q)),
-        )
-        .sort((a, b) => {
-          const orderDiff = (b.display_order || 0) - (a.display_order || 0);
-          if (orderDiff !== 0) return orderDiff;
-          return `${b.date || ''} ${b.time || ''}`.localeCompare(`${a.date || ''} ${a.time || ''}`);
-        }),
-    [tx, periodRange, filter, q],
-  );
+  const filtered = useMemo(() => {
+    const matched = tx
+      .filter((t) => isDateInRange(t.date, periodRange))
+      .filter(
+        (t) =>
+          (filter === 'all' ||
+            (filter === 'wage'
+              ? t.type === 'expense' && isWageCategory(t.category)
+              : t.type === filter)) &&
+          (!q || `${t.category} ${t.party} ${t.note} ${t.date}`.toLowerCase().includes(q)),
+      );
+    return sortTxList(matched, activeSort, activeDir);
+  }, [tx, periodRange, filter, q, activeSort, activeDir]);
 
   useEffect(() => {
     setSelectedIds(new Set());
@@ -353,10 +380,12 @@ export const FinancePage: React.FC<FinancePageProps> = ({
           <button
             type="button"
             className="uwang-btn ghost sm"
+            disabled={exportingMutasi || busy}
             onPointerDown={spawnRipple}
             onClick={() => {
               const p =
                 periodMode === 'all' ? 'all' : periodMode === 'month' ? 'month' : 'range';
+              setExportingMutasi(true);
               void navigateToExport(
                 {
                   projectId: project.id,
@@ -366,18 +395,24 @@ export const FinancePage: React.FC<FinancePageProps> = ({
                   to: p === 'range' ? periodRange.end || customEnd || '' : '',
                   mode: 'rekap',
                   wk: 'all',
+                  sort: activeSort,
+                  dir: activeDir,
                 },
                 { target: 'backend' },
-              ).catch((err) => {
-                onNotify?.(
-                  err instanceof Error ? err.message : 'Gagal membuka halaman export',
-                  true,
-                );
-              });
+              )
+                .catch((err) => {
+                  onNotify?.(
+                    err instanceof Error ? err.message : 'Gagal membuka halaman export',
+                    true,
+                  );
+                })
+                .finally(() => {
+                  setExportingMutasi(false);
+                });
             }}
           >
             <Icon name="down" size={14} strokeWidth={2.2} />
-            Export Mutasi
+            {exportingMutasi ? 'Membuka...' : 'Export Mutasi'}
           </button>
         </div>
       </div>
@@ -461,6 +496,20 @@ export const FinancePage: React.FC<FinancePageProps> = ({
       )}
 
       <div className="uwang-card" style={{ ['--i' as string]: 1 }}>
+        <div className="uwang-tx-head">
+          <div className="uwang-tx-head-title">
+            <h3>Histori Transaksi ({filtered.length})</h3>
+            <small>
+              Urutan: {getTxSortLabel(activeSort)} ({activeDir === 'desc' ? 'Terbaru / Besar → Kecil' : 'Ascending ↑'})
+            </small>
+          </div>
+          <TxSortMenu
+            sort={activeSort}
+            dir={activeDir}
+            disabled={busy}
+            onChange={handleSortChange}
+          />
+        </div>
         {filtered.length > 0 ? (
           filtered.map((t) => {
             const color = t.type === 'income' ? C.g : isWageCategory(t.category) ? C.b : C.r;

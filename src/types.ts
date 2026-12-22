@@ -42,6 +42,16 @@ export interface Transaction {
   receipt_id?: string | null;
   import_hash?: string | null;
   status?: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export type TxSortField = 'created' | 'name' | 'date' | 'type' | 'amount';
+export type TxSortDir = 'asc' | 'desc';
+
+export interface TxSortPreference {
+  sort: TxSortField;
+  dir: TxSortDir;
 }
 
 export type BulkDeleteKind = 'tx' | 'pay' | 'mlog';

@@ -15,6 +15,8 @@ import {
   SheetField,
   SheetSaveResult,
   Transaction,
+  TxSortDir,
+  TxSortField,
   User,
   WalletBucket,
   WalletSummary,
@@ -30,6 +32,13 @@ import {
   today,
 } from './lib/store';
 import { THEME_KEY, applySavedTheme, getSavedTheme } from './lib/theme';
+import {
+  DEFAULT_TX_DIR,
+  DEFAULT_TX_SORT,
+  readStoredTxSort,
+  saveStoredTxSort,
+  sortTxList,
+} from './lib/txSort';
 import {
   UwangApiError,
   clearUwangAuth,
@@ -112,6 +121,20 @@ export default function App() {
   const [notifError, setNotifError] = useState<string | undefined>(undefined);
   const [readNotifIds, setReadNotifIds] = useState<Set<string>>(() => new Set());
   const [actionBusy, setActionBusy] = useState(false);
+  const [txSort, setTxSort] = useState<TxSortField>(
+    () =>
+      readStoredTxSort({
+        userId: storage.get<User>(SESSION_KEY)?.id,
+        projectId: getActiveProjectId(),
+      }).sort,
+  );
+  const [txDir, setTxDir] = useState<TxSortDir>(
+    () =>
+      readStoredTxSort({
+        userId: storage.get<User>(SESSION_KEY)?.id,
+        projectId: getActiveProjectId(),
+      }).dir,
+  );
   const [toastState, setToastState] = useState<{ msg: string; bad: boolean; id: number } | null>(
     null,
   );
@@ -123,8 +146,13 @@ export default function App() {
   const walletSeqRef = useRef(0);
   const walletSummaryRef = useRef<WalletSummary | null>(null);
   const inFlightRef = useRef(0);
+  const txSortRef = useRef<TxSortField>(txSort);
+  const txDirRef = useRef<TxSortDir>(txDir);
+  const userChangedSortRef = useRef(false);
   pidRef.current = pid;
   walletSummaryRef.current = walletSummary;
+  txSortRef.current = txSort;
+  txDirRef.current = txDir;
 
   const showToast = useCallback((msg: string, bad = false) => {
     if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
@@ -162,11 +190,72 @@ export default function App() {
     setAuthMessage(notice);
   }, []);
 
+  const applyTxSortState = useCallback(
+    (
+      nextSort: TxSortField,
+      nextDir: TxSortDir,
+      opts?: { persistRemote?: boolean; userId?: string | null; projectId?: string | null },
+    ) => {
+      txSortRef.current = nextSort;
+      txDirRef.current = nextDir;
+      setTxSort(nextSort);
+      setTxDir(nextDir);
+      const cleanUid = opts?.userId !== undefined ? opts.userId : user?.id;
+      const cleanPid = opts?.projectId !== undefined ? opts.projectId : pidRef.current;
+      saveStoredTxSort(nextSort, nextDir, { userId: cleanUid, projectId: cleanPid });
+      if (opts?.persistRemote && getUwangToken()) {
+        void uwangService.saveTxSortSettings(nextSort, nextDir, cleanPid).catch(() => null);
+      }
+    },
+    [user?.id],
+  );
+
+  const handleChangeTxSort = useCallback(
+    (nextSort: TxSortField, nextDir: TxSortDir) => {
+      userChangedSortRef.current = true;
+      applyTxSortState(nextSort, nextDir, {
+        persistRemote: true,
+        userId: user?.id,
+        projectId: pidRef.current,
+      });
+    },
+    [applyTxSortState, user?.id],
+  );
+
+  const hydrateSortFromServer = useCallback(
+    async (targetUser: User | null, targetPid?: string | null) => {
+      if (!targetUser || !getUwangToken()) return;
+      try {
+        const rawSettings = await uwangService.getSettings();
+        if (userChangedSortRef.current) return;
+        const extracted = uwangService.extractTxSortFromSettings(
+          rawSettings,
+          targetPid ?? pidRef.current,
+        );
+        if (extracted) {
+          applyTxSortState(extracted.sort, extracted.dir, {
+            persistRemote: false,
+            userId: targetUser.id,
+            projectId: targetPid ?? pidRef.current,
+          });
+        }
+      } catch {
+        // Pertahankan preferensi lokal jika settings.php gagal diakses
+      }
+    },
+    [applyTxSortState],
+  );
+
+  const sortedTx = useMemo(
+    () => sortTxList(bundle.tx, txSort, txDir),
+    [bundle.tx, txSort, txDir],
+  );
+
   const refetch = useCallback(
     async (
       targetUser: User | null,
       preferredPid?: string | null,
-      options?: { preserveProject?: Project },
+      options?: { preserveProject?: Project; sort?: TxSortField; dir?: TxSortDir },
     ): Promise<{ ok: boolean; error?: string; unauthorized?: boolean }> => {
       if (!targetUser || !getUwangToken()) {
         setLoading(inFlightRef.current > 0);
@@ -178,7 +267,11 @@ export default function App() {
       setLoading(true);
       try {
         const desired = (preferredPid !== undefined ? preferredPid : pidRef.current)?.trim() || null;
-        const synced = await uwangService.sync(desired);
+        const activeSortOpts = {
+          sort: options?.sort || txSortRef.current || DEFAULT_TX_SORT,
+          dir: options?.dir || txDirRef.current || DEFAULT_TX_DIR,
+        };
+        const synced = await uwangService.sync(desired, activeSortOpts);
         if (seq !== syncSeqRef.current) {
           return { ok: true };
         }
@@ -224,7 +317,7 @@ export default function App() {
         if (nextPid === desired || nextPid === synced.activeProjectId || !desired) {
           setBundle(synced.bundle);
         } else {
-          const follow = await uwangService.sync(nextPid);
+          const follow = await uwangService.sync(nextPid, activeSortOpts);
           if (seq !== syncSeqRef.current) {
             return { ok: true };
           }
@@ -261,7 +354,7 @@ export default function App() {
   const syncAll = useCallback(
     async (
       activeProjectId?: string | null,
-      options?: { preserveProject?: Project },
+      options?: { preserveProject?: Project; sort?: TxSortField; dir?: TxSortDir },
     ): Promise<{ ok: boolean; error?: string; unauthorized?: boolean }> => {
       const targetPid = (activeProjectId !== undefined ? activeProjectId : pidRef.current)?.trim() || null;
       return refetch(user, targetPid, options);
@@ -299,7 +392,16 @@ export default function App() {
         if (cancelled) return;
         setUser(meUser);
         setBooted(true);
-        await refetch(meUser, savedPid);
+        const storedPref = readStoredTxSort({ userId: meUser.id, projectId: savedPid });
+        applyTxSortState(storedPref.sort, storedPref.dir, {
+          persistRemote: false,
+          userId: meUser.id,
+          projectId: savedPid,
+        });
+        await refetch(meUser, savedPid, { sort: storedPref.sort, dir: storedPref.dir });
+        if (!cancelled) {
+          void hydrateSortFromServer(meUser, pidRef.current || savedPid);
+        }
       } catch (err) {
         if (cancelled) return;
         if (err instanceof UwangApiError && err.status === 401) {
@@ -323,7 +425,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [refetch, resetSessionToAuth]);
+  }, [applyTxSortState, hydrateSortFromServer, refetch, resetSessionToAuth]);
 
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
@@ -469,6 +571,13 @@ export default function App() {
       if (!cleanPid) return;
       const seq = ++syncSeqRef.current;
       notifSeqRef.current += 1;
+      userChangedSortRef.current = false;
+      const nextSortPref = readStoredTxSort({ userId: user?.id, projectId: cleanPid });
+      applyTxSortState(nextSortPref.sort, nextSortPref.dir, {
+        persistRemote: false,
+        userId: user?.id,
+        projectId: cleanPid,
+      });
       pidRef.current = cleanPid;
       setPid(cleanPid);
       setActiveProjectId(cleanPid);
@@ -483,13 +592,17 @@ export default function App() {
       setLoading(true);
       setError(null);
       try {
-        const synced = await uwangService.sync(cleanPid);
+        const synced = await uwangService.sync(cleanPid, {
+          sort: nextSortPref.sort,
+          dir: nextSortPref.dir,
+        });
         if (seq !== syncSeqRef.current) return;
         if (Array.isArray(synced.projects) && synced.projects.length > 0) {
           setProjects(synced.projects);
         }
         setBundle(synced.bundle);
         setExportVersion((v) => v + 1);
+        void hydrateSortFromServer(user, cleanPid);
       } catch (err) {
         if (seq !== syncSeqRef.current) return;
         if (err instanceof UwangApiError && err.status === 401) {
@@ -502,7 +615,7 @@ export default function App() {
         setLoading(inFlightRef.current > 0);
       }
     },
-    [resetSessionToAuth],
+    [applyTxSortState, hydrateSortFromServer, resetSessionToAuth, user],
   );
 
   const askConfirm = useCallback(
@@ -637,6 +750,7 @@ export default function App() {
             v: Record<string, string | number | boolean | File | null>,
             validPid: string,
           ) => Promise<unknown>,
+          wrapOpts?: { resetSortToDefault?: boolean },
         ) =>
         async (
           v: Record<string, string | number | boolean | File | null>,
@@ -646,7 +760,20 @@ export default function App() {
             throw new Error('Proyek aktif belum dipilih');
           }
           await fn(v, validPid);
-          const syncRes = await syncAll(validPid);
+          if (wrapOpts?.resetSortToDefault) {
+            userChangedSortRef.current = false;
+            applyTxSortState(DEFAULT_TX_SORT, DEFAULT_TX_DIR, {
+              persistRemote: true,
+              userId: user?.id,
+              projectId: validPid,
+            });
+          }
+          const syncRes = await syncAll(
+            validPid,
+            wrapOpts?.resetSortToDefault
+              ? { sort: DEFAULT_TX_SORT, dir: DEFAULT_TX_DIR }
+              : undefined,
+          );
           if (!syncRes.ok && !syncRes.unauthorized) {
             return {
               message: `Data tersimpan, namun gagal sinkronisasi: ${syncRes.error}`,
@@ -686,34 +813,37 @@ export default function App() {
               area('note', 'Keterangan'),
               { n: 'receipt_file', l: 'Resi / Nota (opsional)', t: 'file', accept: 'image/*,.pdf' },
             ],
-            onSave: wrap(async (v, validPid) => {
-              let receipt_url: string | undefined;
-              let receipt_id: string | undefined;
-              if (v.receipt_file instanceof File) {
-                const uploaded = await uwangService.uploadReceipt(v.receipt_file, {
-                  project_id: validPid,
-                });
-                receipt_url = uploaded.url;
-                receipt_id = uploaded.id;
-              }
-              const txType = String(v.type) === 'expense' ? 'expense' : 'income';
-              await uwangService.addTx(
-                validPid,
-                activeProject?.wallet_id || `w_${validPid}`,
-                txType,
-                {
-                  amount: Number(v.amount),
-                  category: String(v.category),
-                  party: String(v.party),
-                  method: String(v.method || 'Tunai'),
-                  date: String(v.date || today()),
-                  time: String(v.time || nowTime()),
-                  note: String(v.note || ''),
-                  receipt_url,
-                  receipt_id,
-                },
-              );
-            }),
+            onSave: wrap(
+              async (v, validPid) => {
+                let receipt_url: string | undefined;
+                let receipt_id: string | undefined;
+                if (v.receipt_file instanceof File) {
+                  const uploaded = await uwangService.uploadReceipt(v.receipt_file, {
+                    project_id: validPid,
+                  });
+                  receipt_url = uploaded.url;
+                  receipt_id = uploaded.id;
+                }
+                const txType = String(v.type) === 'expense' ? 'expense' : 'income';
+                await uwangService.addTx(
+                  validPid,
+                  activeProject?.wallet_id || `w_${validPid}`,
+                  txType,
+                  {
+                    amount: Number(v.amount),
+                    category: String(v.category),
+                    party: String(v.party),
+                    method: String(v.method || 'Tunai'),
+                    date: String(v.date || today()),
+                    time: String(v.time || nowTime()),
+                    note: String(v.note || ''),
+                    receipt_url,
+                    receipt_id,
+                  },
+                );
+              },
+              { resetSortToDefault: true },
+            ),
           });
           return;
 
@@ -729,32 +859,35 @@ export default function App() {
               area(),
               { n: 'receipt_file', l: 'Resi / Nota (opsional)', t: 'file', accept: 'image/*,.pdf' },
             ],
-            onSave: wrap(async (v, validPid) => {
-              let receipt_url: string | undefined;
-              let receipt_id: string | undefined;
-              if (v.receipt_file instanceof File) {
-                const uploaded = await uwangService.uploadReceipt(v.receipt_file, {
-                  project_id: validPid,
-                });
-                receipt_url = uploaded.url;
-                receipt_id = uploaded.id;
-              }
-              await uwangService.addTx(
-                validPid,
-                activeProject?.wallet_id || `w_${validPid}`,
-                'income',
-                {
-                  amount: Number(v.amount),
-                  category: String(v.category),
-                  party: String(v.party),
-                  method: String(v.method),
-                  date: String(v.date),
-                  note: String(v.note),
-                  receipt_url,
-                  receipt_id,
-                },
-              );
-            }),
+            onSave: wrap(
+              async (v, validPid) => {
+                let receipt_url: string | undefined;
+                let receipt_id: string | undefined;
+                if (v.receipt_file instanceof File) {
+                  const uploaded = await uwangService.uploadReceipt(v.receipt_file, {
+                    project_id: validPid,
+                  });
+                  receipt_url = uploaded.url;
+                  receipt_id = uploaded.id;
+                }
+                await uwangService.addTx(
+                  validPid,
+                  activeProject?.wallet_id || `w_${validPid}`,
+                  'income',
+                  {
+                    amount: Number(v.amount),
+                    category: String(v.category),
+                    party: String(v.party),
+                    method: String(v.method),
+                    date: String(v.date),
+                    note: String(v.note),
+                    receipt_url,
+                    receipt_id,
+                  },
+                );
+              },
+              { resetSortToDefault: true },
+            ),
           });
           return;
 
@@ -776,32 +909,35 @@ export default function App() {
               area(),
               { n: 'receipt_file', l: 'Resi / Nota (opsional)', t: 'file', accept: 'image/*,.pdf' },
             ],
-            onSave: wrap(async (v, validPid) => {
-              let receipt_url: string | undefined;
-              let receipt_id: string | undefined;
-              if (v.receipt_file instanceof File) {
-                const uploaded = await uwangService.uploadReceipt(v.receipt_file, {
-                  project_id: validPid,
-                });
-                receipt_url = uploaded.url;
-                receipt_id = uploaded.id;
-              }
-              await uwangService.addTx(
-                validPid,
-                activeProject?.wallet_id || `w_${validPid}`,
-                'expense',
-                {
-                  amount: Number(v.amount),
-                  category: String(v.category),
-                  party: String(v.party),
-                  method: String(v.method),
-                  date: String(v.date),
-                  note: String(v.note),
-                  receipt_url,
-                  receipt_id,
-                },
-              );
-            }),
+            onSave: wrap(
+              async (v, validPid) => {
+                let receipt_url: string | undefined;
+                let receipt_id: string | undefined;
+                if (v.receipt_file instanceof File) {
+                  const uploaded = await uwangService.uploadReceipt(v.receipt_file, {
+                    project_id: validPid,
+                  });
+                  receipt_url = uploaded.url;
+                  receipt_id = uploaded.id;
+                }
+                await uwangService.addTx(
+                  validPid,
+                  activeProject?.wallet_id || `w_${validPid}`,
+                  'expense',
+                  {
+                    amount: Number(v.amount),
+                    category: String(v.category),
+                    party: String(v.party),
+                    method: String(v.method),
+                    date: String(v.date),
+                    note: String(v.note),
+                    receipt_url,
+                    receipt_id,
+                  },
+                );
+              },
+              { resetSortToDefault: true },
+            ),
           });
           return;
 
@@ -819,18 +955,20 @@ export default function App() {
               area(),
               { n: 'paid', l: 'Bayar menggunakan kas proyek', t: 'checkbox' },
             ],
-            onSave: wrap((v, validPid) =>
-              uwangService.matIn(validPid, activeProject?.wallet_id || `w_${validPid}`, {
-                name: String(v.name),
-                category: String(v.category),
-                qty: Number(v.qty),
-                unit: String(v.unit),
-                price: Number(v.price),
-                supplier: String(v.supplier),
-                date: String(v.date),
-                note: String(v.note),
-                paid: Boolean(v.paid),
-              }),
+            onSave: wrap(
+              (v, validPid) =>
+                uwangService.matIn(validPid, activeProject?.wallet_id || `w_${validPid}`, {
+                  name: String(v.name),
+                  category: String(v.category),
+                  qty: Number(v.qty),
+                  unit: String(v.unit),
+                  price: Number(v.price),
+                  supplier: String(v.supplier),
+                  date: String(v.date),
+                  note: String(v.note),
+                  paid: Boolean(v.paid),
+                }),
+              { resetSortToDefault: true },
             ),
           });
           return;
@@ -874,14 +1012,16 @@ export default function App() {
               dateField(),
               { n: 'time', l: 'Jam', t: 'time', v: nowTime(), r: true },
             ],
-            onSave: wrap((v, validPid) =>
-              uwangService.pay(validPid, activeProject?.wallet_id || `w_${validPid}`, {
-                worker_id: String(v.worker_id),
-                amount: Number(v.amount),
-                method: String(v.method),
-                date: String(v.date),
-                time: String(v.time),
-              }),
+            onSave: wrap(
+              (v, validPid) =>
+                uwangService.pay(validPid, activeProject?.wallet_id || `w_${validPid}`, {
+                  worker_id: String(v.worker_id),
+                  amount: Number(v.amount),
+                  method: String(v.method),
+                  date: String(v.date),
+                  time: String(v.time),
+                }),
+              { resetSortToDefault: true },
             ),
           });
           return;
@@ -998,40 +1138,43 @@ export default function App() {
                 v: t.receipt_url || '',
               },
             ],
-            onSave: wrap(async (v, validPid) => {
-              let receipt_url = t.receipt_url || undefined;
-              let receipt_id = t.receipt_id || undefined;
-              if (v.receipt_file instanceof File) {
-                const uploaded = await uwangService.uploadReceipt(v.receipt_file, {
-                  project_id: validPid,
-                  transaction_id: t.id,
-                });
-                receipt_url = uploaded.url;
-                receipt_id = uploaded.id;
-                await uwangService
-                  .saveReceipt({
-                    transaction_id: t.id,
+            onSave: wrap(
+              async (v, validPid) => {
+                let receipt_url = t.receipt_url || undefined;
+                let receipt_id = t.receipt_id || undefined;
+                if (v.receipt_file instanceof File) {
+                  const uploaded = await uwangService.uploadReceipt(v.receipt_file, {
                     project_id: validPid,
-                    url: uploaded.url,
-                    file_name: v.receipt_file.name,
-                  })
-                  .catch(() => null);
-              }
-              await uwangService.editTx(
-                t.id,
-                {
-                  amount: Number(v.amount),
-                  category: String(v.category),
-                  party: String(v.party),
-                  method: String(v.method),
-                  date: String(v.date),
-                  note: String(v.note),
-                  receipt_url,
-                  receipt_id,
-                },
-                validPid,
-              );
-            }),
+                    transaction_id: t.id,
+                  });
+                  receipt_url = uploaded.url;
+                  receipt_id = uploaded.id;
+                  await uwangService
+                    .saveReceipt({
+                      transaction_id: t.id,
+                      project_id: validPid,
+                      url: uploaded.url,
+                      file_name: v.receipt_file.name,
+                    })
+                    .catch(() => null);
+                }
+                await uwangService.editTx(
+                  t.id,
+                  {
+                    amount: Number(v.amount),
+                    category: String(v.category),
+                    party: String(v.party),
+                    method: String(v.method),
+                    date: String(v.date),
+                    note: String(v.note),
+                    receipt_url,
+                    receipt_id,
+                  },
+                  validPid,
+                );
+              },
+              { resetSortToDefault: true },
+            ),
           });
           return;
         }
@@ -1061,18 +1204,20 @@ export default function App() {
               dateField(p.date),
               { n: 'time', l: 'Jam', t: 'time', v: p.time, r: true },
             ],
-            onSave: wrap((v, validPid) =>
-              uwangService.editPay(
-                p.id,
-                {
-                  worker_id: String(v.worker_id),
-                  amount: Number(v.amount),
-                  method: String(v.method),
-                  date: String(v.date),
-                  time: String(v.time),
-                },
-                validPid,
-              ),
+            onSave: wrap(
+              (v, validPid) =>
+                uwangService.editPay(
+                  p.id,
+                  {
+                    worker_id: String(v.worker_id),
+                    amount: Number(v.amount),
+                    method: String(v.method),
+                    date: String(v.date),
+                    time: String(v.time),
+                  },
+                  validPid,
+                ),
+              { resetSortToDefault: true },
             ),
           });
           return;
@@ -1321,7 +1466,7 @@ export default function App() {
         }
       }
     },
-    [user, activeProject, bundle, projects, walletSummary, syncAll, showToast, refreshNotifications],
+    [user, activeProject, bundle, projects, walletSummary, syncAll, applyTxSortState, showToast, refreshNotifications],
   );
 
   const handleAllocate = useCallback(
@@ -1398,7 +1543,15 @@ export default function App() {
     setUser(normalized);
     setPage('home');
     setAnimKey((k) => k + 1);
-    await refetch(normalized);
+    userChangedSortRef.current = false;
+    const savedPref = readStoredTxSort({ userId: normalized.id, projectId: getActiveProjectId() });
+    applyTxSortState(savedPref.sort, savedPref.dir, {
+      persistRemote: false,
+      userId: normalized.id,
+      projectId: getActiveProjectId(),
+    });
+    await refetch(normalized, undefined, { sort: savedPref.sort, dir: savedPref.dir });
+    void hydrateSortFromServer(normalized, pidRef.current);
   };
 
   const handleLogout = () => {
@@ -1458,7 +1611,7 @@ export default function App() {
     }
   };
 
-  const handleOpenExport = () => {
+  const handleOpenExport = async () => {
     if (!getUwangToken()) {
       showToast('Sesi login tidak aktif', true);
       return;
@@ -1468,18 +1621,25 @@ export default function App() {
       showToast('Pilih atau buat proyek terlebih dahulu', true);
       return;
     }
-    void navigateToExport(
-      {
-        projectId: targetPid,
-        kind: 'mutasi',
-        period: 'all',
-        mode: 'rekap',
-        wk: 'all',
-      },
-      { target: 'backend' },
-    ).catch((err) => {
+    setActionBusy(true);
+    try {
+      await navigateToExport(
+        {
+          projectId: targetPid,
+          kind: 'mutasi',
+          period: 'all',
+          mode: 'rekap',
+          wk: 'all',
+          sort: txSortRef.current,
+          dir: txDirRef.current,
+        },
+        { target: 'backend' },
+      );
+    } catch (err) {
       showToast(err instanceof Error ? err.message : 'Gagal membuka halaman export', true);
-    });
+    } finally {
+      setActionBusy(false);
+    }
   };
 
   const handleOpenMutasi = () => {
@@ -1584,7 +1744,7 @@ export default function App() {
         onSelectProject={(id) => void handleSelectProject(id)}
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenNotifications={handleOpenNotifications}
-        onOpenExport={handleOpenExport}
+        onOpenExport={() => void handleOpenExport()}
         onOpenMutasi={handleOpenMutasi}
         onCreateProject={() => openForm(page === 'rekap' ? 'tx' : 'project')}
         onReload={() => {
@@ -1603,7 +1763,7 @@ export default function App() {
           <DashboardPage
             user={user}
             project={activeProject}
-            tx={bundle.tx}
+            tx={sortedTx}
             workers={bundle.workers}
             pays={bundle.pays}
             reports={bundle.reports}
@@ -1619,14 +1779,17 @@ export default function App() {
         {page === 'fin' && (
           <FinancePage
             project={activeProject}
-            tx={bundle.tx}
+            tx={sortedTx}
             pays={bundle.pays}
             walletSummary={walletSummary}
             filter={filter}
             searchQuery={searchQuery}
+            sort={txSort}
+            dir={txDir}
             busy={actionBusy}
             selectionVersion={selectionVersion}
             onFilterChange={setFilter}
+            onChangeSort={handleChangeTxSort}
             onOpenForm={openForm}
             onAllocate={handleAllocate}
             onDeleteTx={(t: Transaction) => {
@@ -1677,7 +1840,7 @@ export default function App() {
         {page === 'wrk' && (
           <WorkersPage
             project={activeProject}
-            tx={bundle.tx}
+            tx={sortedTx}
             workers={bundle.workers}
             pays={bundle.pays}
             busy={actionBusy}
@@ -1753,7 +1916,7 @@ export default function App() {
         {page === 'rekap' && (
           <RekapKeuanganView
             project={activeProject}
-            tx={bundle.tx}
+            tx={sortedTx}
             mats={bundle.mats}
             mlog={bundle.mlog}
             workers={bundle.workers}
@@ -1761,8 +1924,11 @@ export default function App() {
             reports={bundle.reports}
             walletSummary={walletSummary}
             searchQuery={searchQuery}
+            txSort={txSort}
+            txDir={txDir}
             exportVersion={exportVersion}
             onRefresh={handleRefreshExport}
+            onChangeTxSort={handleChangeTxSort}
             onOpenForm={openForm}
             onAllocate={handleAllocate}
             onSearchChange={setSearchQuery}

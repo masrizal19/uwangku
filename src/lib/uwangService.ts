@@ -9,10 +9,19 @@ import {
   ReceiptRecord,
   SyncResult,
   Transaction,
+  TxSortDir,
+  TxSortField,
+  TxSortPreference,
   User,
   Worker,
   WorkerPayment,
 } from '../types';
+import {
+  DEFAULT_TX_DIR,
+  DEFAULT_TX_SORT,
+  normalizeTxSortDir,
+  normalizeTxSortField,
+} from './txSort';
 import {
   UWANG_SESSION_KEY,
   clearUwangAuth,
@@ -23,6 +32,7 @@ import {
 } from './uwangApi';
 
 type RawObj = Record<string, unknown>;
+let cachedServerSettings: RawObj | null = null;
 
 function unwrap<T = RawObj>(res: unknown): T {
   if (res && typeof res === 'object' && 'data' in (res as RawObj) && (res as RawObj).data !== undefined) {
@@ -89,10 +99,12 @@ function normalizeProject(raw: RawObj): Project {
   };
 }
 
-function normalizeTransaction(raw: RawObj, idx: number): Transaction {
+function normalizeTransaction(raw: RawObj): Transaction {
   const receiptRaw = str(raw.receipt_url ?? raw.receipt ?? '');
   const importHash = str(raw.import_hash ?? '').trim();
   const status = str(raw.status ?? 'Berhasil').trim();
+  const createdAt = str(raw.created_at ?? raw.createdAt ?? '').trim();
+  const updatedAt = str(raw.updated_at ?? raw.updatedAt ?? '').trim();
   return {
     id: str(raw.id),
     user_id: str(raw.user_id ?? ''),
@@ -106,7 +118,7 @@ function normalizeTransaction(raw: RawObj, idx: number): Transaction {
     date: str(raw.date ?? ''),
     time: str(raw.time ?? '00:00'),
     note: str(raw.note ?? ''),
-    display_order: num(raw.display_order, idx + 1),
+    display_order: num(raw.display_order, 0),
     reference_id:
       raw.reference_id !== undefined && raw.reference_id !== null && raw.reference_id !== ''
         ? str(raw.reference_id)
@@ -118,6 +130,8 @@ function normalizeTransaction(raw: RawObj, idx: number): Transaction {
         : null,
     ...(importHash ? { import_hash: importHash } : {}),
     status: status || 'Berhasil',
+    ...(createdAt ? { created_at: createdAt } : {}),
+    ...(updatedAt ? { updated_at: updatedAt } : {}),
   };
 }
 
@@ -403,10 +417,17 @@ export const uwangService = {
   },
 
   // ===== Sync & Daily Reports: sync.php =====
-  async sync(projectId?: string | null): Promise<SyncResult> {
+  async sync(
+    projectId?: string | null,
+    sortOpts?: { sort?: TxSortField; dir?: TxSortDir },
+  ): Promise<SyncResult> {
     const cleanPid = projectId ? projectId.trim() : '';
+    const sort = normalizeTxSortField(sortOpts?.sort || DEFAULT_TX_SORT);
+    const dir = normalizeTxSortDir(sortOpts?.dir || DEFAULT_TX_DIR);
+    const query: Record<string, string> = { sort, dir };
+    if (cleanPid) query.project_id = cleanPid;
     const res = await uwangApiClient.get<RawObj>('/sync.php', {
-      query: cleanPid ? { project_id: cleanPid } : undefined,
+      query,
     });
     const inner = unwrap<RawObj>(res);
     const rawProjects = asArray<RawObj>(
@@ -608,9 +629,14 @@ export const uwangService = {
   },
 
   // ===== Transactions: transactions.php =====
-  async getTransactions(pid: string): Promise<Transaction[]> {
+  async getTransactions(
+    pid: string,
+    sortOpts?: { sort?: TxSortField; dir?: TxSortDir },
+  ): Promise<Transaction[]> {
+    const sort = normalizeTxSortField(sortOpts?.sort || DEFAULT_TX_SORT);
+    const dir = normalizeTxSortDir(sortOpts?.dir || DEFAULT_TX_DIR);
     const res = await uwangApiClient.get<RawObj | RawObj[]>('/transactions.php', {
-      query: { project_id: pid },
+      query: { project_id: pid, sort, dir },
     });
     const inner = unwrap<RawObj | RawObj[]>(res);
     const list = Array.isArray(inner)
@@ -644,9 +670,11 @@ export const uwangService = {
         project_id: validPid,
         wallet_id: walletId || `w_${validPid}`,
         type,
+        sort: DEFAULT_TX_SORT,
+        dir: DEFAULT_TX_DIR,
         ...v,
       },
-      { query: { action: 'save', project_id: validPid } },
+      { query: { action: 'save', project_id: validPid, sort: DEFAULT_TX_SORT, dir: DEFAULT_TX_DIR } },
     );
   },
 
@@ -668,8 +696,23 @@ export const uwangService = {
     const validPid = requireProjectId(pid);
     return uwangApiClient.post(
       '/transactions.php',
-      { action: 'update', id, project_id: validPid, ...v },
-      { query: { action: 'update', id, project_id: validPid } },
+      {
+        action: 'update',
+        id,
+        project_id: validPid,
+        sort: DEFAULT_TX_SORT,
+        dir: DEFAULT_TX_DIR,
+        ...v,
+      },
+      {
+        query: {
+          action: 'update',
+          id,
+          project_id: validPid,
+          sort: DEFAULT_TX_SORT,
+          dir: DEFAULT_TX_DIR,
+        },
+      },
     );
   },
 
@@ -677,8 +720,16 @@ export const uwangService = {
     const validPid = requireProjectId(pid);
     return uwangApiClient.post(
       '/transactions.php',
-      { action: 'delete', id, project_id: validPid },
-      { query: { action: 'delete', id, project_id: validPid } },
+      { action: 'delete', id, project_id: validPid, sort: DEFAULT_TX_SORT, dir: DEFAULT_TX_DIR },
+      {
+        query: {
+          action: 'delete',
+          id,
+          project_id: validPid,
+          sort: DEFAULT_TX_SORT,
+          dir: DEFAULT_TX_DIR,
+        },
+      },
     );
   },
 
@@ -703,8 +754,17 @@ export const uwangService = {
         action: 'bulk_delete',
         project_id: validPid,
         items: cleanItems,
+        sort: DEFAULT_TX_SORT,
+        dir: DEFAULT_TX_DIR,
       },
-      { query: { action: 'bulk_delete', project_id: validPid } },
+      {
+        query: {
+          action: 'bulk_delete',
+          project_id: validPid,
+          sort: DEFAULT_TX_SORT,
+          dir: DEFAULT_TX_DIR,
+        },
+      },
     );
   },
 
@@ -1032,11 +1092,100 @@ export const uwangService = {
   // ===== Settings & Profile: settings.php =====
   async getSettings(): Promise<RawObj | null> {
     const res = await uwangApiClient.get<RawObj>('/settings.php');
-    return unwrap<RawObj>(res);
+    const inner = unwrap<RawObj>(res);
+    const settingsObj =
+      inner && typeof inner === 'object' && inner.settings && typeof inner.settings === 'object'
+        ? (inner.settings as RawObj)
+        : inner && typeof inner === 'object'
+          ? inner
+          : null;
+    if (settingsObj) {
+      cachedServerSettings = { ...(cachedServerSettings || {}), ...settingsObj };
+    }
+    return inner;
+  },
+
+  extractTxSortFromSettings(
+    raw: RawObj | null | undefined,
+    projectId?: string | null,
+  ): TxSortPreference | null {
+    if (!raw || typeof raw !== 'object') return null;
+    const nested =
+      raw.settings && typeof raw.settings === 'object' ? (raw.settings as RawObj) : raw;
+    const cleanPid = (projectId || '').trim();
+    if (
+      cleanPid &&
+      nested.tx_sort_by_project &&
+      typeof nested.tx_sort_by_project === 'object'
+    ) {
+      const map = nested.tx_sort_by_project as Record<string, unknown>;
+      const entry = map[cleanPid];
+      if (entry && typeof entry === 'object') {
+        const e = entry as RawObj;
+        if (e.tx_sort || e.tx_dir) {
+          return {
+            sort: normalizeTxSortField(e.tx_sort),
+            dir: normalizeTxSortDir(e.tx_dir),
+          };
+        }
+      }
+    }
+    const txSort = nested.tx_sort ?? raw.tx_sort;
+    const txDir = nested.tx_dir ?? raw.tx_dir;
+    if (!txSort && !txDir) return null;
+    return {
+      sort: normalizeTxSortField(txSort),
+      dir: normalizeTxSortDir(txDir),
+    };
   },
 
   async saveSettings(settings: unknown): Promise<void> {
-    await uwangApiClient.post('/settings.php', { settings });
+    const incoming =
+      settings && typeof settings === 'object' && !Array.isArray(settings)
+        ? (settings as RawObj)
+        : {};
+    const merged: RawObj = { ...(cachedServerSettings || {}), ...incoming };
+    cachedServerSettings = merged;
+    await uwangApiClient.post('/settings.php', {
+      settings: merged,
+      ...(merged.tx_sort ? { tx_sort: merged.tx_sort } : {}),
+      ...(merged.tx_dir ? { tx_dir: merged.tx_dir } : {}),
+    });
+  },
+
+  async saveTxSortSettings(
+    sort: TxSortField,
+    dir: TxSortDir,
+    projectId?: string | null,
+  ): Promise<void> {
+    const cleanSort = normalizeTxSortField(sort);
+    const cleanDir = normalizeTxSortDir(dir);
+    const cleanPid = (projectId || '').trim();
+    const prev = cachedServerSettings || {};
+    const prevMap =
+      prev.tx_sort_by_project && typeof prev.tx_sort_by_project === 'object'
+        ? (prev.tx_sort_by_project as RawObj)
+        : {};
+    const nextMap: RawObj = cleanPid
+      ? { ...prevMap, [cleanPid]: { tx_sort: cleanSort, tx_dir: cleanDir } }
+      : prevMap;
+    const merged: RawObj = {
+      ...prev,
+      tx_sort: cleanSort,
+      tx_dir: cleanDir,
+      tx_sort_by_project: nextMap,
+    };
+    cachedServerSettings = merged;
+    await uwangApiClient.post(
+      '/settings.php',
+      {
+        tx_sort: cleanSort,
+        tx_dir: cleanDir,
+        ...(cleanPid ? { project_id: cleanPid } : {}),
+        settings: merged,
+      },
+      { query: cleanPid ? { project_id: cleanPid } : undefined },
+    );
   },
 
   async updateProfile(v: {
