@@ -26,8 +26,10 @@ import {
   extractWorkersFromWageTransactions,
   formatIndoDate,
   getCategoryMeta,
+  getExpenseGroupLabel,
   getMonthNameUpper,
   getProjectWeekNumber,
+  inferExpenseGroup,
   isDateInRange,
   isValidYmd,
   isWageTxCategory,
@@ -343,6 +345,8 @@ export const RekapKeuanganView: React.FC<RekapKeuanganViewProps> = ({
         ...computed,
         income: walletSummary.total_income,
         expense: walletSummary.total_expense,
+        operational: walletSummary.operational_expense,
+        material: walletSummary.material_expense,
         wage: walletSummary.wage_expense,
         balance: walletSummary.remaining_balance,
       };
@@ -631,6 +635,7 @@ export const RekapKeuanganView: React.FC<RekapKeuanganViewProps> = ({
       'Tanggal',
       'Jam',
       'Tipe',
+      'Pos Pengeluaran',
       'Kategori',
       'Pihak',
       'Keterangan',
@@ -643,11 +648,21 @@ export const RekapKeuanganView: React.FC<RekapKeuanganViewProps> = ({
         t.date || '',
         t.time || '',
         t.type === 'income' ? 'Dana Masuk' : 'Pengeluaran',
+        t.type === 'income'
+          ? 'Dana Masuk'
+          : getExpenseGroupLabel(inferExpenseGroup(t.category, t.type, t.expense_group)),
         t.category || '',
         t.party || '-',
         t.note || '-',
         t.type === 'income' ? Number(t.amount) || 0 : -(Number(t.amount) || 0),
       ]),
+      [],
+      ['', '', '', '', '', '', '', 'Total Dana Masuk', summary.income],
+      ['', '', '', '', 'Operasional', '', '', 'Total Pengeluaran Operasional', -summary.operational],
+      ['', '', '', '', 'Material', '', '', 'Total Pembelian Material', -summary.material],
+      ['', '', '', '', 'Upah Kerja', '', '', 'Total Pengeluaran Upah Kerja', -summary.wage],
+      ['', '', '', '', '', '', '', 'Total Pengeluaran', -summary.expense],
+      ['', '', '', '', '', '', '', 'Sisa Saldo', summary.balance],
     ];
 
     const upah = [
@@ -707,14 +722,17 @@ export const RekapKeuanganView: React.FC<RekapKeuanganViewProps> = ({
       ['Periode', periodRange.periodLabel],
       ['Rentang Tanggal', periodRange.rangeLabel],
       [],
-      ['Dana Masuk', summary.income],
-      ['Pengeluaran', summary.expense],
-      ['Upah Tukang', summary.wage],
-      ['Bahan / Material', summary.material],
-      ['Sisa Kas', summary.balance],
-      ['Pengeluaran Operasional', wallet.operational_expense],
+      ['Total Dana Masuk', summary.income],
+      ['Total Pengeluaran Operasional', summary.operational],
+      ['Total Pembelian Material', summary.material],
+      ['Total Pengeluaran Upah Kerja', summary.wage],
+      ['Total Pengeluaran', summary.expense],
+      ['Sisa Saldo', summary.balance],
+      ['Pengeluaran Operasional (Pos)', wallet.operational_expense],
       ['Saldo Operasional', wallet.operational_balance],
-      ['Pengeluaran Upah Kerja', wallet.wage_expense],
+      ['Pengeluaran Material (Pos)', wallet.material_expense],
+      ['Saldo Material', wallet.material_balance],
+      ['Pengeluaran Upah Kerja (Pos)', wallet.wage_expense],
       ['Saldo Upah Tukang', wallet.wage_balance],
       ['Kas Belum Dialokasi', wallet.cash_balance],
     ];
@@ -753,7 +771,7 @@ export const RekapKeuanganView: React.FC<RekapKeuanganViewProps> = ({
   const handleExportCsv = () => {
     setExportingCsv(true);
     try {
-      const csv = buildCsvContent(orderedTx);
+      const csv = buildCsvContent(orderedTx, summary);
       const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -792,7 +810,7 @@ export const RekapKeuanganView: React.FC<RekapKeuanganViewProps> = ({
 
   // Export 4: Google Sheets Sync (Apps Script POST + Clipboard CSV fallback)
   const handleCopyCsvAndOpenSheets = async () => {
-    const csv = buildCsvContent(orderedTx);
+    const csv = buildCsvContent(orderedTx, summary);
     const ok = await copyTextToClipboard(csv);
     if (ok) {
       onNotify('CSV disalin! Tempel (Ctrl+V / Cmd+V) di Google Sheets baru.');
@@ -866,11 +884,11 @@ export const RekapKeuanganView: React.FC<RekapKeuanganViewProps> = ({
       negRed: false,
     },
     {
-      label: 'Bahan / Material',
+      label: 'Total Pembelian Material',
       value: summary.material,
       icon: 'box' as const,
-      color: '#5a7dbf',
-      bg: '#e9eefb',
+      color: '#6f5bc9',
+      bg: '#f1ecfb',
       negRed: false,
     },
     {
@@ -992,7 +1010,7 @@ export const RekapKeuanganView: React.FC<RekapKeuanganViewProps> = ({
         ))}
       </div>
 
-      {/* Split Wallet Pos Cards (Operasional & Upah Kerja + Sisa Saldo) */}
+      {/* Split Wallet Pos Cards (Sisa Saldo + Operasional, Material, Upah Kerja) */}
       <div className="rekap-wallets">
         <div className="rekap-card rekap-wallet-card" style={{ ['--i' as string]: 4 }}>
           <div className="rekap-wallet-top">
@@ -1058,6 +1076,36 @@ export const RekapKeuanganView: React.FC<RekapKeuanganViewProps> = ({
         </div>
 
         <div className="rekap-card rekap-wallet-card" style={{ ['--i' as string]: 6 }}>
+          <div className="rekap-wallet-top">
+            <div>
+              <small>Pengeluaran Material</small>
+              <b style={{ color: '#6f5bc9' }}>{rp(wallet.material_expense)}</b>
+            </div>
+            <span
+              className="uwang-badge"
+              style={
+                wallet.material_balance < 0
+                  ? { background: '#fde7ea', color: 'var(--red)' }
+                  : { background: '#f1ecfb', color: '#6f5bc9' }
+              }
+            >
+              Saldo Material: {wallet.material_balance < 0 ? '-' : ''}
+              {rp(Math.abs(wallet.material_balance))}
+            </span>
+          </div>
+          <div className="rekap-wallet-foot">
+            <small>Dialokasikan: {rp(wallet.material_allocated)}</small>
+            <button
+              type="button"
+              className="uwang-st-alloc material"
+              onClick={() => (onAllocate ? onAllocate('material') : onOpenForm('allocate', 'material'))}
+            >
+              + Ambil dari Dana Masuk
+            </button>
+          </div>
+        </div>
+
+        <div className="rekap-card rekap-wallet-card" style={{ ['--i' as string]: 7 }}>
           <div className="rekap-wallet-top">
             <div>
               <small>Pengeluaran Upah Kerja</small>
@@ -1596,6 +1644,34 @@ export const RekapKeuanganView: React.FC<RekapKeuanganViewProps> = ({
                 })}
               </tbody>
             </table>
+          </div>
+        )}
+
+        {orderedTx.length > 0 && (
+          <div className="rekap-mutasi-summary">
+            <div>
+              <small>Total Dana Masuk</small>
+              <b style={{ color: '#2f9e68' }}>{rp(summary.income)}</b>
+            </div>
+            <div>
+              <small>Pengeluaran Operasional</small>
+              <b style={{ color: 'var(--red)' }}>-{rp(summary.operational)}</b>
+            </div>
+            <div className="rekap-mutasi-mat">
+              <small>Total Pembelian Material</small>
+              <b style={{ color: '#6f5bc9' }}>-{rp(summary.material)}</b>
+            </div>
+            <div>
+              <small>Pengeluaran Upah Kerja</small>
+              <b style={{ color: '#c79a00' }}>-{rp(summary.wage)}</b>
+            </div>
+            <div>
+              <small>Sisa Saldo</small>
+              <b style={{ color: summary.balance < 0 ? 'var(--red)' : '#2f9e68' }}>
+                {summary.balance < 0 ? '-' : ''}
+                {rp(Math.abs(summary.balance))}
+              </b>
+            </div>
           </div>
         )}
       </section>

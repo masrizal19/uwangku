@@ -497,7 +497,7 @@
 
 .uwang-stats {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 18px;
   margin-bottom: 34px;
 }
@@ -581,6 +581,17 @@
   transform: scale(0.96);
 }
 
+.uwang-st-alloc.material {
+  border-color: rgba(111, 91, 201, 0.35);
+  background: rgba(111, 91, 201, 0.1);
+  color: #5b46b5;
+}
+
+.uwang-st-alloc.material:hover {
+  background: rgba(111, 91, 201, 0.18);
+  border-color: #5b46b5;
+}
+
 .uwang-st-alloc.wage {
   border-color: rgba(77, 179, 109, 0.35);
   background: rgba(77, 179, 109, 0.1);
@@ -594,7 +605,7 @@
 
 .uwang-fin-wallets {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px;
   margin-bottom: 18px;
 }
@@ -606,6 +617,15 @@
   margin-bottom: 14px;
 }
 
+@media (max-width: 1024px) {
+  .uwang-fin-wallets {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .uwang-fin-wallets > :last-child {
+    grid-column: 1 / -1;
+  }
+}
+
 @media (max-width: 767px) {
   .uwang-fin-wallets-top {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -615,11 +635,15 @@
     grid-column: 1 / -1;
   }
   .uwang-fin-wallets {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: 1fr;
     gap: 10px;
   }
+  .uwang-fin-wallets > :last-child {
+    grid-column: auto;
+  }
   .uwang-fin-wallets .uwang-st .t2 {
-    flex-direction: column;
+    flex-direction: row;
+    flex-wrap: wrap;
     gap: 8px;
   }
 }
@@ -1609,12 +1633,14 @@
   .uwang-st-ops_exp {
     order: 3;
   }
-  .uwang-st-wage_exp {
+  .uwang-st-mat_exp {
     order: 4;
   }
-  .uwang-st-pct {
+  .uwang-st-wage_exp {
     order: 5;
-    grid-column: 1 / -1;
+  }
+  .uwang-st-pct {
+    order: 6;
   }
   .uwang-r2 {
     grid-template-columns: minmax(0, 1fr);
@@ -2055,8 +2081,8 @@
 /* Wallet Pos Separation Strip */
 .rekap-wallets {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
   margin-bottom: 22px;
 }
 
@@ -2555,6 +2581,46 @@
   justify-items: center;
 }
 
+.rekap-mutasi-summary {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1.5px dashed var(--line);
+}
+
+.rekap-mutasi-summary > div {
+  background: #f5f7fd;
+  border-radius: 12px;
+  padding: 10px 12px;
+  min-width: 0;
+}
+
+.rekap-mutasi-summary > div.rekap-mutasi-mat {
+  background: #f1ecfb;
+  border: 1px solid rgba(111, 91, 201, 0.25);
+}
+
+.rekap-mutasi-summary small {
+  display: block;
+  font-size: 10.5px;
+  color: var(--mut);
+  text-transform: uppercase;
+  letter-spacing: 0.35px;
+  margin-bottom: 3px;
+}
+
+.rekap-mutasi-summary b {
+  display: block;
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* Rekap Responsive (Desktop / iPad / Mobile) */
 @media (max-width: 1180px) {
   .rekap-stats {
@@ -2563,8 +2629,8 @@
   .rekap-wallets {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .rekap-wallets > :first-child {
-    grid-column: 1 / -1;
+  .rekap-mutasi-summary {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .rekap-sum3 {
     grid-template-columns: 1fr;
@@ -2598,8 +2664,11 @@
     grid-template-columns: 1fr;
     gap: 12px;
   }
-  .rekap-wallets > :first-child {
-    grid-column: auto;
+  .rekap-mutasi-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .rekap-mutasi-summary > :last-child {
+    grid-column: 1 / -1;
   }
   .rekap-info {
     grid-template-columns: 1fr 1fr;

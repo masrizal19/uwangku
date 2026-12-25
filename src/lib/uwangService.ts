@@ -2,6 +2,7 @@ import {
   AuthActionResult,
   BulkDeleteItem,
   DailyReport,
+  ExpenseGroup,
   MaterialItem,
   MaterialTx,
   Project,
@@ -16,6 +17,7 @@ import {
   Worker,
   WorkerPayment,
 } from '../types';
+import { inferExpenseGroup } from './rekapUtils';
 import {
   DEFAULT_TX_DIR,
   DEFAULT_TX_SORT,
@@ -105,14 +107,20 @@ function normalizeTransaction(raw: RawObj): Transaction {
   const status = str(raw.status ?? 'Berhasil').trim();
   const createdAt = str(raw.created_at ?? raw.createdAt ?? '').trim();
   const updatedAt = str(raw.updated_at ?? raw.updatedAt ?? '').trim();
+  const txType: 'income' | 'expense' = raw.type === 'income' ? 'income' : 'expense';
+  const category = str(raw.category ?? 'Lainnya');
+  const rawGroup = str(raw.expense_group ?? '').trim().toLowerCase();
+  const expense_group: ExpenseGroup | undefined =
+    txType === 'expense' ? inferExpenseGroup(category, txType, rawGroup || undefined) : undefined;
   return {
     id: str(raw.id),
     user_id: str(raw.user_id ?? ''),
     project_id: str(raw.project_id ?? ''),
     wallet_id: str(raw.wallet_id ?? ''),
-    type: raw.type === 'income' ? 'income' : 'expense',
+    type: txType,
     amount: num(raw.amount ?? 0),
-    category: str(raw.category ?? 'Lainnya'),
+    category,
+    ...(expense_group ? { expense_group } : {}),
     party: str(raw.party ?? ''),
     method: str(raw.method ?? 'Tunai'),
     date: str(raw.date ?? ''),
@@ -452,12 +460,19 @@ export const uwangService = {
 
     // Do NOT auto-create empty/dummy projects or records when backend returns none
     const bundle = activeProjectId ? extractBundle(inner, res) : emptyBundle();
+    const rawSummary =
+      inner.summary && typeof inner.summary === 'object' && !Array.isArray(inner.summary)
+        ? (inner.summary as RawObj)
+        : res.summary && typeof res.summary === 'object' && !Array.isArray(res.summary)
+          ? (res.summary as RawObj)
+          : null;
 
     return {
       user,
       projects,
       activeProjectId,
       bundle,
+      summary: rawSummary,
     };
   },
 
@@ -652,6 +667,7 @@ export const uwangService = {
     v: {
       amount: number;
       category: string;
+      expense_group?: ExpenseGroup;
       party: string;
       method: string;
       date: string;
@@ -663,7 +679,9 @@ export const uwangService = {
   ) {
     const validPid = requireProjectId(pid);
     if (!(v.amount > 0)) throw new Error('Nominal harus lebih dari 0');
-    return uwangApiClient.post(
+    const resolvedGroup =
+      type === 'expense' ? inferExpenseGroup(v.category, type, v.expense_group) : undefined;
+    return uwangApiClient.post<RawObj>(
       '/transactions.php',
       {
         action: 'save',
@@ -673,6 +691,7 @@ export const uwangService = {
         sort: DEFAULT_TX_SORT,
         dir: DEFAULT_TX_DIR,
         ...v,
+        ...(resolvedGroup ? { expense_group: resolvedGroup } : {}),
       },
       { query: { action: 'save', project_id: validPid, sort: DEFAULT_TX_SORT, dir: DEFAULT_TX_DIR } },
     );
@@ -683,6 +702,8 @@ export const uwangService = {
     v: {
       amount: number;
       category: string;
+      expense_group?: ExpenseGroup;
+      type?: 'income' | 'expense';
       party: string;
       method: string;
       date: string;
@@ -694,7 +715,11 @@ export const uwangService = {
   ) {
     if (!(v.amount > 0)) throw new Error('Nominal harus lebih dari 0');
     const validPid = requireProjectId(pid);
-    return uwangApiClient.post(
+    const resolvedGroup =
+      v.type === 'expense' || (!v.type && v.expense_group)
+        ? inferExpenseGroup(v.category, v.type || 'expense', v.expense_group)
+        : undefined;
+    return uwangApiClient.post<RawObj>(
       '/transactions.php',
       {
         action: 'update',
@@ -703,6 +728,7 @@ export const uwangService = {
         sort: DEFAULT_TX_SORT,
         dir: DEFAULT_TX_DIR,
         ...v,
+        ...(resolvedGroup ? { expense_group: resolvedGroup } : {}),
       },
       {
         query: {

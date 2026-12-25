@@ -15,6 +15,8 @@ import {
 import {
   PERIOD_OPTIONS,
   isDateInRange,
+  isMaterialTx,
+  isWageTx,
   resolvePeriodRange,
 } from '../lib/rekapUtils';
 import {
@@ -59,6 +61,7 @@ const CHIPS: { key: FinanceFilter; label: string }[] = [
   { key: 'all', label: 'Semua' },
   { key: 'income', label: 'Dana Masuk' },
   { key: 'expense', label: 'Pengeluaran' },
+  { key: 'material', label: 'Pembelian Material' },
   { key: 'wage', label: 'Upah Tukang' },
 ];
 
@@ -128,8 +131,10 @@ export const FinancePage: React.FC<FinancePageProps> = ({
         (t) =>
           (filter === 'all' ||
             (filter === 'wage'
-              ? t.type === 'expense' && isWageCategory(t.category)
-              : t.type === filter)) &&
+              ? isWageTx(t)
+              : filter === 'material'
+                ? isMaterialTx(t)
+                : t.type === filter)) &&
           (!q || `${t.category} ${t.party} ${t.note} ${t.date}`.toLowerCase().includes(q)),
       );
     return sortTxList(matched, activeSort, activeDir);
@@ -234,7 +239,7 @@ export const FinancePage: React.FC<FinancePageProps> = ({
     walletSummary && walletSummary.project_id === project.id
       ? walletSummary
       : computeWalletSummaryFromTx(project.id, tx);
-  const totalExp = ws.operational_expense + ws.wage_expense;
+  const totalExp = ws.operational_expense + ws.material_expense + ws.wage_expense;
   const remainingBalance = ws.remaining_balance;
   const budgetPct = project.budget_amount > 0 ? (totalExp / project.budget_amount) * 100 : 0;
 
@@ -276,7 +281,7 @@ export const FinancePage: React.FC<FinancePageProps> = ({
       <div className="uwang-fin-wallets">
         <div className="uwang-card uwang-st" style={{ ['--i' as string]: 3 }}>
           <div className="t2">
-            <Icon name="box" color={C.b} size={28} strokeWidth={1.7} />
+            <Icon name="tool" color={C.b} size={28} strokeWidth={1.7} />
             <span
               className={`uwang-badge ${
                 ws.operational_balance < 0 ? 'bad' : ws.operational_balance > 0 ? 'ok' : 'warn'
@@ -301,6 +306,32 @@ export const FinancePage: React.FC<FinancePageProps> = ({
         </div>
 
         <div className="uwang-card uwang-st" style={{ ['--i' as string]: 4 }}>
+          <div className="t2">
+            <Icon name="box" color="#6f5bc9" size={28} strokeWidth={1.7} />
+            <span
+              className={`uwang-badge ${
+                ws.material_balance < 0 ? 'bad' : ws.material_balance > 0 ? 'ok' : 'warn'
+              }`}
+            >
+              Saldo Material: {rp(ws.material_balance)}
+            </span>
+          </div>
+          <p>Pengeluaran Material</p>
+          <b className="tabular-nums">{rp(ws.material_expense)}</b>
+          <div className="uwang-st-meta">
+            <button
+              type="button"
+              className="uwang-st-alloc material"
+              disabled={busy}
+              onPointerDown={spawnRipple}
+              onClick={() => onAllocate('material')}
+            >
+              + Ambil dari Dana Masuk
+            </button>
+          </div>
+        </div>
+
+        <div className="uwang-card uwang-st" style={{ ['--i' as string]: 5 }}>
           <div className="t2">
             <Icon name="users" color={C.g} size={28} strokeWidth={1.7} />
             <span
@@ -512,7 +543,9 @@ export const FinancePage: React.FC<FinancePageProps> = ({
         </div>
         {filtered.length > 0 ? (
           filtered.map((t) => {
-            const color = t.type === 'income' ? C.g : isWageCategory(t.category) ? C.b : C.r;
+            const isMat = isMaterialTx(t);
+            const isWage = isWageCategory(t.category) || t.expense_group === 'labor';
+            const color = t.type === 'income' ? C.g : isWage ? C.b : isMat ? '#6f5bc9' : C.r;
             const linkedPay = pays.find((p) => p.id === t.reference_id);
             const hasReceipt = Boolean(t.receipt_url || t.receipt_id);
             const isChecked = selectedIds.has(t.id);
@@ -534,13 +567,18 @@ export const FinancePage: React.FC<FinancePageProps> = ({
                 />
                 <span className="uwang-sq" style={{ background: `${color}22` }}>
                   <Icon
-                    name={t.type === 'income' ? 'down' : isWageCategory(t.category) ? 'users' : 'up'}
+                    name={t.type === 'income' ? 'down' : isWage ? 'users' : isMat ? 'box' : 'up'}
                     color={color}
                     size={18}
                   />
                 </span>
                 <div className="uwang-li-main">
                   <b style={{ fontWeight: 500 }}>{t.category}</b>
+                  {isMat && (
+                    <span className="rekap-tg c" style={{ marginLeft: 6, fontSize: 10 }}>
+                      Material
+                    </span>
+                  )}
                   {t.party ? ` · ${t.party}` : ''}
                   <br />
                   <small>

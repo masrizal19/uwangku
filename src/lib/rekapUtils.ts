@@ -1,4 +1,5 @@
 import {
+  ExpenseGroup,
   Project,
   RekapCategoryKey,
   RekapPeriodMode,
@@ -68,7 +69,14 @@ export function normalizeCategoryString(category: string | null | undefined): st
 export function getCanonicalCategory(
   category: string | null | undefined,
   type?: 'income' | 'expense',
+  expenseGroup?: string | null,
 ): CanonicalCategory {
+  const g = String(expenseGroup || '').trim().toLowerCase();
+  if (type !== 'income') {
+    if (g === 'material') return 'material';
+    if (g === 'labor' || g === 'wage') return 'wage';
+  }
+
   const c = normalizeCategoryString(category);
 
   if (
@@ -86,7 +94,8 @@ export function getCanonicalCategory(
     c === 'pembelian material' ||
     c === 'bahan/material' ||
     c === 'bahan / material' ||
-    c === 'bahan bangunan'
+    c === 'bahan bangunan' ||
+    c.includes('material')
   ) {
     return 'material';
   }
@@ -120,8 +129,32 @@ export function getCanonicalCategory(
   return 'other';
 }
 
-export function getCategoryMeta(tx: Pick<Transaction, 'category' | 'type'>): CategoryMeta {
-  const key = getCanonicalCategory(tx.category, tx.type);
+export function inferExpenseGroup(
+  category: string | null | undefined,
+  type?: 'income' | 'expense',
+  explicitGroup?: string | null,
+): ExpenseGroup {
+  const g = String(explicitGroup || '').trim().toLowerCase();
+  if (g === 'material') return 'material';
+  if (g === 'labor' || g === 'wage' || g === 'upah') return 'labor';
+  if (g === 'operational' || g === 'operasional') return 'operational';
+
+  const canonical = getCanonicalCategory(category, type);
+  if (canonical === 'material') return 'material';
+  if (canonical === 'wage') return 'labor';
+  return 'operational';
+}
+
+export function getExpenseGroupLabel(group: ExpenseGroup): string {
+  if (group === 'material') return 'Material';
+  if (group === 'labor') return 'Upah Kerja';
+  return 'Operasional';
+}
+
+export function getCategoryMeta(
+  tx: Pick<Transaction, 'category' | 'type' | 'expense_group'>,
+): CategoryMeta {
+  const key = getCanonicalCategory(tx.category, tx.type, tx.expense_group);
   return CATEGORY_META[key];
 }
 
@@ -129,19 +162,54 @@ export function isWageTxCategory(category: string | null | undefined): boolean {
   return getCanonicalCategory(category) === 'wage';
 }
 
+export function isMaterialTxCategory(category: string | null | undefined): boolean {
+  return getCanonicalCategory(category) === 'material';
+}
+
+export function isMaterialTx(
+  tx: Pick<Transaction, 'category' | 'type' | 'expense_group'>,
+): boolean {
+  if (tx.type !== 'expense') return false;
+  return (
+    String(tx.expense_group || '').trim().toLowerCase() === 'material' ||
+    getCanonicalCategory(tx.category, tx.type, tx.expense_group) === 'material'
+  );
+}
+
+export function isWageTx(
+  tx: Pick<Transaction, 'category' | 'type' | 'expense_group'>,
+): boolean {
+  if (tx.type !== 'expense') return false;
+  const g = String(tx.expense_group || '').trim().toLowerCase();
+  return (
+    g === 'labor' ||
+    g === 'wage' ||
+    getCanonicalCategory(tx.category, tx.type, tx.expense_group) === 'wage'
+  );
+}
+
 export function matchesRekapCategory(
-  tx: Pick<Transaction, 'category' | 'type'>,
+  tx: Pick<Transaction, 'category' | 'type' | 'expense_group'>,
   filter: RekapCategoryKey,
 ): boolean {
   if (filter === 'all') return true;
   if (filter === 'income') {
-    return tx.type === 'income' || getCanonicalCategory(tx.category, tx.type) === 'income';
+    return (
+      tx.type === 'income' ||
+      getCanonicalCategory(tx.category, tx.type, tx.expense_group) === 'income'
+    );
   }
   if (filter === 'expense') {
     return tx.type === 'expense';
   }
   if (tx.type === 'income') return false;
-  return getCanonicalCategory(tx.category, tx.type) === filter;
+  if (filter === 'material') {
+    return isMaterialTx(tx);
+  }
+  if (filter === 'wage') {
+    return isWageTx(tx);
+  }
+  return getCanonicalCategory(tx.category, tx.type, tx.expense_group) === filter;
 }
 
 export function isValidYmd(s: string | null | undefined): s is string {
@@ -423,18 +491,20 @@ export function isDateInRange(
 export interface RekapSummaryCards {
   income: number;
   expense: number;
+  operational: number;
   wage: number;
   material: number;
   balance: number;
 }
 
 /**
- * Hitung 5 kartu ringkasan murni dari uwang_transactions (ANTI-DOUBLE COUNTING).
+ * Hitung ringkasan murni dari uwang_transactions (ANTI-DOUBLE COUNTING).
  * Jangan menjumlahkan uwang_worker_pays ke expense / saldo.
  */
 export function computeRekapSummary(txs: Transaction[]): RekapSummaryCards {
   let income = 0;
   let expense = 0;
+  let operational = 0;
   let wage = 0;
   let material = 0;
 
@@ -444,15 +514,17 @@ export function computeRekapSummary(txs: Transaction[]): RekapSummaryCards {
       income += amt;
     } else {
       expense += amt;
-      const cat = getCanonicalCategory(t.category, t.type);
-      if (cat === 'wage') wage += amt;
-      else if (cat === 'material') material += amt;
+      const grp = inferExpenseGroup(t.category, t.type, t.expense_group);
+      if (grp === 'labor') wage += amt;
+      else if (grp === 'material') material += amt;
+      else operational += amt;
     }
   }
 
   return {
     income,
     expense,
+    operational,
     wage,
     material,
     balance: income - expense,
@@ -531,11 +603,15 @@ export function extractWorkersFromWageTransactions(
   return results;
 }
 
-export function buildCsvContent(txs: Transaction[]): string {
+export function buildCsvContent(
+  txs: Transaction[],
+  summaryOverride?: Partial<RekapSummaryCards>,
+): string {
   const headers = [
     'Tanggal',
     'Jam',
     'Jenis',
+    'Pos Pengeluaran',
     'Kategori',
     'Kategori Standar',
     'Keterangan',
@@ -546,10 +622,15 @@ export function buildCsvContent(txs: Transaction[]): string {
   ];
   const rows = txs.map((t) => {
     const meta = getCategoryMeta(t);
+    const pos =
+      t.type === 'income'
+        ? 'Dana Masuk'
+        : getExpenseGroupLabel(inferExpenseGroup(t.category, t.type, t.expense_group));
     return [
       t.date || '',
       t.time || '',
       t.type === 'income' ? 'DANA_MASUK' : 'PENGELUARAN',
+      pos,
       t.category || '',
       meta.label,
       t.note || '-',
@@ -559,7 +640,26 @@ export function buildCsvContent(txs: Transaction[]): string {
       t.status || 'Berhasil',
     ];
   });
-  return [headers, ...rows]
+  const base = computeRekapSummary(txs);
+  const sum = {
+    income: summaryOverride?.income ?? base.income,
+    expense: summaryOverride?.expense ?? base.expense,
+    operational: summaryOverride?.operational ?? base.operational,
+    material: summaryOverride?.material ?? base.material,
+    wage: summaryOverride?.wage ?? base.wage,
+    balance: summaryOverride?.balance ?? base.balance,
+  };
+  const summaryRows: string[][] = [
+    [],
+    ['RINGKASAN REKAP'],
+    ['Total Dana Masuk', '', '', '', '', '', '', '', '', String(sum.income), ''],
+    ['Total Pengeluaran Operasional', '', '', 'Operasional', '', '', '', '', '', String(-sum.operational), ''],
+    ['Total Pembelian Material', '', '', 'Material', '', '', '', '', '', String(-sum.material), ''],
+    ['Total Pengeluaran Upah Kerja', '', '', 'Upah Kerja', '', '', '', '', '', String(-sum.wage), ''],
+    ['Total Pengeluaran', '', '', '', '', '', '', '', '', String(-sum.expense), ''],
+    ['Sisa Saldo', '', '', '', '', '', '', '', '', String(sum.balance), ''],
+  ];
+  return [headers, ...rows, ...summaryRows]
     .map((r) => r.map((cell) => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(','))
     .join('\n');
 }

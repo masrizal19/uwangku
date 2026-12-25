@@ -103,11 +103,13 @@ function inferGroup(raw: Record<string, unknown>): NotificationGroup {
 
 function inferBucket(raw: Record<string, unknown>, group: NotificationGroup): WalletBucket | undefined {
   const b = String(raw.target_bucket ?? raw.bucket ?? raw.pos ?? '').toLowerCase();
-  if (b.includes('wage') || b.includes('upah')) return 'wage';
+  if (b.includes('wage') || b.includes('upah') || b.includes('labor')) return 'wage';
+  if (b.includes('mat') || b.includes('bahan')) return 'material';
   if (b.includes('oper') || b.includes('ops')) return 'operational';
   const text = `${String(raw.title ?? '')} ${String(raw.message ?? '')}`.toLowerCase();
   if (group === 'wallet') {
     if (text.includes('upah')) return 'wage';
+    if (text.includes('material')) return 'material';
     return 'operational';
   }
   return undefined;
@@ -278,6 +280,21 @@ export function buildFallbackNotifications(
       target_bucket: 'operational',
     });
   }
+  if (ws.material_balance <= 0 && ws.material_expense > 0) {
+    items.push({
+      id: `fb_wallet_mat_${Math.round(ws.material_balance)}`,
+      project_id: project.id,
+      group: 'wallet',
+      title:
+        ws.material_balance < 0
+          ? 'Saldo pos Material minus'
+          : 'Saldo pos Material kosong',
+      description: `Tersedia ${rp(ws.material_balance)} · Ambil alokasi dari Dana Masuk.`,
+      amount: ws.material_balance,
+      severity: ws.material_balance < 0 ? 'bad' : 'warn',
+      target_bucket: 'material',
+    });
+  }
   if (ws.wage_balance <= 0) {
     items.push({
       id: `fb_wallet_wage_${Math.round(ws.wage_balance)}`,
@@ -294,7 +311,7 @@ export function buildFallbackNotifications(
     });
   }
 
-  const totalExp = ws.operational_expense + ws.wage_expense;
+  const totalExp = ws.operational_expense + ws.material_expense + ws.wage_expense;
   const pct = project.budget_amount > 0 ? (totalExp / project.budget_amount) * 100 : 0;
   if (pct >= 80) {
     items.push({

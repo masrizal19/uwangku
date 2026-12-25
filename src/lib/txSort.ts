@@ -257,6 +257,7 @@ export interface RekapJpegExportOptions {
   summary: {
     income: number;
     expense: number;
+    operational?: number;
     wage: number;
     material: number;
     balance: number;
@@ -272,7 +273,7 @@ export async function exportRekapJpeg(opts: RekapJpegExportOptions): Promise<str
   const width = 1200;
   const padding = 44;
   const rowHeight = 46;
-  const headerHeight = 250;
+  const headerHeight = 292;
   const tableHeaderHeight = 44;
   const footerHeight = 64;
   const bodyHeight = Math.max(1, rows.length) * rowHeight;
@@ -317,14 +318,18 @@ export async function exportRekapJpeg(opts: RekapJpegExportOptions): Promise<str
     126,
   );
 
-  // 5 KPI Cards
+  // 5 KPI Cards + Separate Material Summary Strip
+  const opsVal =
+    opts.summary.operational !== undefined
+      ? opts.summary.operational
+      : Math.max(0, opts.summary.expense - opts.summary.material - opts.summary.wage);
   const kpis = [
     { label: 'DANA MASUK', value: rp(opts.summary.income), bg: '#e3ecfd', color: '#4d73b8' },
-    { label: 'PENGELUARAN', value: rp(opts.summary.expense), bg: '#fde7ea', color: '#e8435f' },
+    { label: 'OPERASIONAL', value: rp(opsVal), bg: '#fde7ea', color: '#e8435f' },
+    { label: 'PEMBELIAN MATERIAL', value: rp(opts.summary.material), bg: '#f1ecfb', color: '#6f5bc9' },
     { label: 'UPAH TUKANG', value: rp(opts.summary.wage), bg: '#fff1c2', color: '#9c7800' },
-    { label: 'MATERIAL', value: rp(opts.summary.material), bg: '#edf2fd', color: '#4d73b8' },
     {
-      label: 'SISA KAS',
+      label: 'SISA SALDO',
       value: `${opts.summary.balance < 0 ? '-' : ''}${rp(Math.abs(opts.summary.balance))}`,
       bg: opts.summary.balance < 0 ? '#fde7ea' : '#e3f5ea',
       color: opts.summary.balance < 0 ? '#e8435f' : '#2f9e68',
@@ -347,6 +352,18 @@ export async function exportRekapJpeg(opts: RekapJpegExportOptions): Promise<str
     ctx.font = '700 17px Figtree, system-ui, sans-serif';
     ctx.fillText(truncateText(ctx, k.value, cardW - 24), cx + 14, cy + 53);
   });
+
+  // Ringkasan Total Pembelian Material bar
+  ctx.fillStyle = '#f5f2fc';
+  drawRoundRect(ctx, innerX, 234, innerW, 42, 10);
+  ctx.fill();
+  ctx.fillStyle = '#4e3c9c';
+  ctx.font = '600 12.5px Figtree, system-ui, sans-serif';
+  ctx.fillText(
+    `Total Pembelian Material: ${rp(opts.summary.material)}   ·   Total Pengeluaran (Ops + Material + Upah): ${rp(opts.summary.expense)}`,
+    innerX + 16,
+    260,
+  );
 
   // Table header
   const tableTop = headerHeight;

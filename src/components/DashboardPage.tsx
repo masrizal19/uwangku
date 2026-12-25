@@ -69,8 +69,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
   const inc = ws.total_income;
   const opsExp = ws.operational_expense;
+  const matExp = ws.material_expense;
   const wageExp = ws.wage_expense;
-  const totalExp = opsExp + wageExp;
+  const totalExp = opsExp + matExp + wageExp;
   const bal = ws.remaining_balance;
   const pct = project && project.budget_amount > 0 ? (totalExp / project.budget_amount) * 100 : 0;
 
@@ -117,7 +118,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     { i: 1, icon: 'wallet', color: C.r, label: <>Total Dana<br />Masuk</>, key: 'inc', value: inc },
     {
       i: 2,
-      icon: 'box',
+      icon: 'tool',
       color: C.b,
       label: <>Pengeluaran<br />Operasional</>,
       key: 'ops_exp',
@@ -128,6 +129,17 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     },
     {
       i: 3,
+      icon: 'box',
+      color: '#6f5bc9',
+      label: <>Pengeluaran<br />Material</>,
+      key: 'mat_exp',
+      value: matExp,
+      bucket: 'material',
+      bucketLabel: 'Saldo Material',
+      bucketBalance: ws.material_balance,
+    },
+    {
+      i: 4,
       icon: 'users',
       color: C.g,
       label: <>Pengeluaran<br />Upah Kerja</>,
@@ -138,7 +150,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
       bucketBalance: ws.wage_balance,
     },
     {
-      i: 4,
+      i: 5,
       icon: 'cal',
       color: C.y,
       label: <>Sisa<br />Saldo</>,
@@ -147,7 +159,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
       bucketLabel: 'Kas Belum Dialokasi',
       bucketBalance: ws.cash_balance,
     },
-    { i: 5, icon: 'chart', color: C.g, label: <>Progress<br />Budget</>, key: 'pct', value: pct, isPct: true },
+    { i: 6, icon: 'chart', color: C.g, label: <>Progress<br />Budget</>, key: 'pct', value: pct, isPct: true },
   ];
 
   const tiles: { kind: FormKind; icon: IconName; color: string; label: string }[] = [
@@ -230,7 +242,11 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 type="button"
                 className="uwang-dots"
                 aria-label="Lihat detail"
-                onClick={() => onNavigate(st.bucket === 'wage' ? 'wrk' : 'fin')}
+                onClick={() =>
+                  onNavigate(
+                    st.bucket === 'wage' ? 'wrk' : st.bucket === 'material' ? 'mat' : 'fin',
+                  )
+                }
               >
                 <Icon name="dots" size={18} />
               </button>
@@ -258,7 +274,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 {st.bucket && (
                   <button
                     type="button"
-                    className={`uwang-st-alloc ${st.bucket === 'wage' ? 'wage' : ''}`}
+                    className={`uwang-st-alloc ${
+                      st.bucket === 'wage' ? 'wage' : st.bucket === 'material' ? 'material' : ''
+                    }`}
                     onPointerDown={spawnRipple}
                     onClick={() => onAllocate(st.bucket!)}
                   >

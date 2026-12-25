@@ -48,9 +48,11 @@ import {
 } from './lib/uwangApi';
 import { uwangService } from './lib/uwangService';
 import { exportApi, isExportRoutePath, navigateToExport } from './lib/exportNavigation';
+import { inferExpenseGroup } from './lib/rekapUtils';
 import {
   clearCachedWalletSummary,
   computeWalletSummaryFromTx,
+  extractSummaryFromApiResponse,
   hasExplicitWalletSummaryFields,
   loadCachedWalletSummary,
   normalizeWalletSummaryResponse,
@@ -316,6 +318,17 @@ export default function App() {
 
         if (nextPid === desired || nextPid === synced.activeProjectId || !desired) {
           setBundle(synced.bundle);
+          if (synced.summary && hasExplicitWalletSummaryFields({ summary: synced.summary })) {
+            const mergedWs = normalizeWalletSummaryResponse(
+              nextPid,
+              { summary: synced.summary },
+              synced.bundle.tx,
+              walletSummaryRef.current,
+            );
+            saveCachedWalletSummary(mergedWs);
+            walletSummaryRef.current = mergedWs;
+            setWalletSummary(mergedWs);
+          }
         } else {
           const follow = await uwangService.sync(nextPid, activeSortOpts);
           if (seq !== syncSeqRef.current) {
@@ -329,6 +342,17 @@ export default function App() {
             );
           }
           setBundle(follow.bundle);
+          if (follow.summary && hasExplicitWalletSummaryFields({ summary: follow.summary })) {
+            const mergedWs = normalizeWalletSummaryResponse(
+              nextPid,
+              { summary: follow.summary },
+              follow.bundle.tx,
+              walletSummaryRef.current,
+            );
+            saveCachedWalletSummary(mergedWs);
+            walletSummaryRef.current = mergedWs;
+            setWalletSummary(mergedWs);
+          }
         }
         setExportVersion((v) => v + 1);
         return { ok: true };
@@ -601,6 +625,17 @@ export default function App() {
           setProjects(synced.projects);
         }
         setBundle(synced.bundle);
+        if (synced.summary && hasExplicitWalletSummaryFields({ summary: synced.summary })) {
+          const mergedWs = normalizeWalletSummaryResponse(
+            cleanPid,
+            { summary: synced.summary },
+            synced.bundle.tx,
+            walletSummaryRef.current,
+          );
+          saveCachedWalletSummary(mergedWs);
+          walletSummaryRef.current = mergedWs;
+          setWalletSummary(mergedWs);
+        }
         setExportVersion((v) => v + 1);
         void hydrateSortFromServer(user, cleanPid);
       } catch (err) {
@@ -744,6 +779,21 @@ export default function App() {
       }));
       const workerOpts = bundle.workers.map((w) => ({ value: w.id, label: w.name }));
 
+      const applyApiSummaryIfPresent = (resData: unknown, validPid: string) => {
+        const rawSummary = extractSummaryFromApiResponse(resData);
+        if (rawSummary && hasExplicitWalletSummaryFields({ summary: rawSummary })) {
+          const mergedWs = normalizeWalletSummaryResponse(
+            validPid,
+            { summary: rawSummary },
+            bundle.tx,
+            walletSummaryRef.current,
+          );
+          saveCachedWalletSummary(mergedWs);
+          walletSummaryRef.current = mergedWs;
+          setWalletSummary(mergedWs);
+        }
+      };
+
       const wrap =
         (
           fn: (
@@ -759,7 +809,8 @@ export default function App() {
           if (!validPid) {
             throw new Error('Proyek aktif belum dipilih');
           }
-          await fn(v, validPid);
+          const fnResult = await fn(v, validPid);
+          applyApiSummaryIfPresent(fnResult, validPid);
           if (wrapOpts?.resetSortToDefault) {
             userChangedSortRef.current = false;
             applyTxSortState(DEFAULT_TX_SORT, DEFAULT_TX_DIR, {
@@ -825,13 +876,16 @@ export default function App() {
                   receipt_id = uploaded.id;
                 }
                 const txType = String(v.type) === 'expense' ? 'expense' : 'income';
-                await uwangService.addTx(
+                const cat = String(v.category);
+                return uwangService.addTx(
                   validPid,
                   activeProject?.wallet_id || `w_${validPid}`,
                   txType,
                   {
                     amount: Number(v.amount),
-                    category: String(v.category),
+                    category: cat,
+                    expense_group:
+                      txType === 'expense' ? inferExpenseGroup(cat, txType) : undefined,
                     party: String(v.party),
                     method: String(v.method || 'Tunai'),
                     date: String(v.date || today()),
@@ -896,13 +950,19 @@ export default function App() {
             title: 'Pengeluaran',
             fields: [
               money('amount', 'Nominal (Rp)'),
-              sel('category', 'Kategori', [
-                'Operasional',
-                'Transport',
-                'Konsumsi',
-                'Peralatan',
-                'Lainnya',
-              ]),
+              sel(
+                'category',
+                'Kategori',
+                [
+                  'Operasional',
+                  'Pembelian Material',
+                  'Transport',
+                  'Konsumsi',
+                  'Peralatan',
+                  'Lainnya',
+                ],
+                arg === 'material' ? 'Pembelian Material' : 'Operasional',
+              ),
               txt('party', 'Penerima'),
               sel('method', 'Metode bayar', PAYMENT_METHODS),
               dateField(),
@@ -920,13 +980,15 @@ export default function App() {
                   receipt_url = uploaded.url;
                   receipt_id = uploaded.id;
                 }
-                await uwangService.addTx(
+                const cat = String(v.category);
+                return uwangService.addTx(
                   validPid,
                   activeProject?.wallet_id || `w_${validPid}`,
                   'expense',
                   {
                     amount: Number(v.amount),
-                    category: String(v.category),
+                    category: cat,
+                    expense_group: inferExpenseGroup(cat, 'expense'),
                     party: String(v.party),
                     method: String(v.method),
                     date: String(v.date),
@@ -1119,7 +1181,7 @@ export default function App() {
           const inc = t.type === 'income';
           const base = inc
             ? ['Termin', 'DP', 'Modal Awal', 'Lainnya']
-            : ['Operasional', 'Transport', 'Konsumsi', 'Peralatan', 'Material', 'Lainnya'];
+            : ['Operasional', 'Pembelian Material', 'Transport', 'Konsumsi', 'Peralatan', 'Lainnya'];
           const cats = base.includes(t.category) ? base : [...base, t.category];
           setSheetConfig({
             title: inc ? 'Edit Dana Masuk' : 'Edit Pengeluaran',
@@ -1158,11 +1220,14 @@ export default function App() {
                     })
                     .catch(() => null);
                 }
-                await uwangService.editTx(
+                const cat = String(v.category);
+                return uwangService.editTx(
                   t.id,
                   {
                     amount: Number(v.amount),
-                    category: String(v.category),
+                    category: cat,
+                    type: t.type,
+                    expense_group: inc ? undefined : inferExpenseGroup(cat, 'expense'),
                     party: String(v.party),
                     method: String(v.method),
                     date: String(v.date),
@@ -1381,14 +1446,15 @@ export default function App() {
         }
 
         case 'allocate': {
-          const defaultBucket: WalletBucket = arg === 'wage' ? 'wage' : 'operational';
+          const defaultBucket: WalletBucket =
+            arg === 'wage' ? 'wage' : arg === 'material' ? 'material' : 'operational';
           const cur =
             walletSummary && activeProject && walletSummary.project_id === activeProject.id
               ? walletSummary
               : computeWalletSummaryFromTx(activeProject?.id || '', bundle.tx);
           setSheetConfig({
             title: 'Ambil dari Dana Masuk',
-            intro: `Kas Belum Dialokasi: ${rp(cur.cash_balance)} · Saldo Operasional: ${rp(cur.operational_balance)} · Saldo Upah Tukang: ${rp(cur.wage_balance)}`,
+            intro: `Kas Belum Dialokasi: ${rp(cur.cash_balance)} · Operasional: ${rp(cur.operational_balance)} · Material: ${rp(cur.material_balance)} · Upah Tukang: ${rp(cur.wage_balance)}`,
             label: 'Simpan Alokasi',
             fields: [
               sel(
@@ -1396,6 +1462,7 @@ export default function App() {
                 'Pos Tujuan',
                 [
                   { value: 'operational', label: 'Operasional' },
+                  { value: 'material', label: 'Material' },
                   { value: 'wage', label: 'Upah Tukang' },
                 ],
                 defaultBucket,
@@ -1405,8 +1472,13 @@ export default function App() {
               area('note', 'Catatan alokasi (opsional)'),
             ],
             onSave: wrap(async (v, validPid) => {
+              const rawBucket = String(v.target_bucket);
               const bucket: WalletBucket =
-                String(v.target_bucket) === 'wage' ? 'wage' : 'operational';
+                rawBucket === 'wage'
+                  ? 'wage'
+                  : rawBucket === 'material'
+                    ? 'material'
+                    : 'operational';
               const resData = await submitWalletAllocation({
                 project_id: validPid,
                 target_bucket: bucket,

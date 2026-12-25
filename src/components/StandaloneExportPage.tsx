@@ -412,7 +412,7 @@ export const StandaloneExportPage: React.FC = () => {
       // Fallback pembuatan CSV langsung dari data yang sudah difilter & terverifikasi milik akun
       let csv = '';
       if (params.kind === 'mutasi') {
-        csv = buildCsvContent(filteredTx);
+        csv = buildCsvContent(filteredTx, summary);
       } else if (params.kind === 'upah') {
         const headers = ['Tanggal', 'Jam', 'Pekerja', 'Jabatan', 'Metode', 'Nominal', 'Catatan'];
         const rows =
@@ -1006,7 +1006,7 @@ export const StandaloneExportPage: React.FC = () => {
           ) : params.kind === 'mutasi' ? (
             <>
               {/* 5 Summary Cards (Anti-Double Counting) */}
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-5">
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-3">
                 <div className="rounded-xl border-2 border-slate-900 bg-sky-50 p-3">
                   <div className="text-[11px] font-bold uppercase text-sky-700">Dana Masuk</div>
                   <div className="text-base font-extrabold text-slate-900 mt-1 tabular-nums">
@@ -1014,9 +1014,19 @@ export const StandaloneExportPage: React.FC = () => {
                   </div>
                 </div>
                 <div className="rounded-xl border-2 border-slate-900 bg-rose-50 p-3">
-                  <div className="text-[11px] font-bold uppercase text-rose-700">Pengeluaran</div>
+                  <div className="text-[11px] font-bold uppercase text-rose-700">
+                    Operasional
+                  </div>
                   <div className="text-base font-extrabold text-rose-600 mt-1 tabular-nums">
-                    {rp(summary.expense)}
+                    {rp(summary.operational)}
+                  </div>
+                </div>
+                <div className="rounded-xl border-2 border-slate-900 bg-violet-50 p-3">
+                  <div className="text-[11px] font-bold uppercase text-violet-800">
+                    Pembelian Material
+                  </div>
+                  <div className="text-base font-extrabold text-violet-800 mt-1 tabular-nums">
+                    {rp(summary.material)}
                   </div>
                 </div>
                 <div className="rounded-xl border-2 border-slate-900 bg-amber-50 p-3">
@@ -1025,16 +1035,8 @@ export const StandaloneExportPage: React.FC = () => {
                     {rp(summary.wage)}
                   </div>
                 </div>
-                <div className="rounded-xl border-2 border-slate-900 bg-slate-50 p-3">
-                  <div className="text-[11px] font-bold uppercase text-slate-600">
-                    Bahan / Material
-                  </div>
-                  <div className="text-base font-extrabold text-slate-900 mt-1 tabular-nums">
-                    {rp(summary.material)}
-                  </div>
-                </div>
                 <div className="rounded-xl border-2 border-slate-900 bg-emerald-50 p-3 col-span-2 sm:col-span-1">
-                  <div className="text-[11px] font-bold uppercase text-emerald-700">Sisa Kas</div>
+                  <div className="text-[11px] font-bold uppercase text-emerald-700">Sisa Saldo</div>
                   <div
                     className={`text-base font-extrabold mt-1 tabular-nums ${
                       summary.balance < 0 ? 'text-rose-700' : 'text-emerald-700'
@@ -1044,6 +1046,17 @@ export const StandaloneExportPage: React.FC = () => {
                     {rp(Math.abs(summary.balance))}
                   </div>
                 </div>
+              </div>
+
+              <div className="mb-5 px-4 py-2.5 rounded-xl border border-violet-300 bg-violet-50/70 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-bold text-violet-900">
+                  Total Pembelian Material:{' '}
+                  <span className="tabular-nums">{rp(summary.material)}</span>
+                </span>
+                <span className="font-semibold text-slate-700">
+                  Total Semua Pengeluaran:{' '}
+                  <span className="tabular-nums text-rose-700">{rp(summary.expense)}</span>
+                </span>
               </div>
 
               {filteredTx.length === 0 ? (
@@ -1113,6 +1126,45 @@ export const StandaloneExportPage: React.FC = () => {
                         );
                       })}
                     </tbody>
+                    <tfoot>
+                      <tr className="border-t-2 border-slate-900 bg-slate-50 font-semibold">
+                        <td colSpan={4} className="py-2 px-2 text-right text-slate-700">
+                          Total Pengeluaran Operasional
+                        </td>
+                        <td className="py-2 px-2 text-right text-rose-700 whitespace-nowrap tabular-nums">
+                          -{rp(summary.operational)}
+                        </td>
+                      </tr>
+                      <tr className="bg-violet-50 font-bold">
+                        <td colSpan={4} className="py-2 px-2 text-right text-violet-900">
+                          Total Pembelian Material
+                        </td>
+                        <td className="py-2 px-2 text-right text-violet-800 whitespace-nowrap tabular-nums">
+                          -{rp(summary.material)}
+                        </td>
+                      </tr>
+                      <tr className="bg-amber-50 font-semibold">
+                        <td colSpan={4} className="py-2 px-2 text-right text-amber-900">
+                          Total Pengeluaran Upah Kerja
+                        </td>
+                        <td className="py-2 px-2 text-right text-amber-800 whitespace-nowrap tabular-nums">
+                          -{rp(summary.wage)}
+                        </td>
+                      </tr>
+                      <tr className="border-t border-slate-300 bg-emerald-50 font-extrabold">
+                        <td colSpan={4} className="py-2.5 px-2 text-right text-slate-900">
+                          Sisa Saldo (Dana Masuk - Semua Pengeluaran)
+                        </td>
+                        <td
+                          className={`py-2.5 px-2 text-right whitespace-nowrap tabular-nums ${
+                            summary.balance < 0 ? 'text-rose-700' : 'text-emerald-700'
+                          }`}
+                        >
+                          {summary.balance < 0 ? '-' : ''}
+                          {rp(Math.abs(summary.balance))}
+                        </td>
+                      </tr>
+                    </tfoot>
                   </table>
                 </div>
               )}

@@ -23,6 +23,8 @@ export interface Project {
   description?: string;
 }
 
+export type ExpenseGroup = 'operational' | 'material' | 'labor';
+
 export interface Transaction {
   id: string;
   user_id: string;
@@ -31,6 +33,7 @@ export interface Transaction {
   type: 'income' | 'expense';
   amount: number;
   category: string;
+  expense_group?: ExpenseGroup | string;
   party: string;
   method: string;
   date: string;
@@ -157,9 +160,10 @@ export interface SyncResult {
   projects: Project[];
   activeProjectId: string | null;
   bundle: ProjectBundle;
+  summary?: Record<string, unknown> | null;
 }
 
-export type WalletBucket = 'operational' | 'wage';
+export type WalletBucket = 'operational' | 'material' | 'wage';
 
 export interface WalletAllocation {
   id: string;
@@ -176,12 +180,15 @@ export interface WalletSummary {
   total_income: number;
   total_expense: number;
   operational_expense: number;
+  material_expense: number;
   wage_expense: number;
   operational_allocated: number;
+  material_allocated: number;
   wage_allocated: number;
   unallocated_income: number;
   cash_balance: number;
   operational_balance: number;
+  material_balance: number;
   wage_balance: number;
   remaining_balance: number;
   source: 'server' | 'computed';
@@ -197,7 +204,7 @@ export interface AuthActionResult {
 }
 
 export type PageKey = 'home' | 'fin' | 'mat' | 'wrk' | 'rep' | 'prj' | 'rekap';
-export type FinanceFilter = 'all' | 'income' | 'expense' | 'wage';
+export type FinanceFilter = 'all' | 'income' | 'expense' | 'material' | 'wage';
 export type RekapPeriodMode =
   | 'all'
   | 'today'

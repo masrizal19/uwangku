@@ -336,7 +336,7 @@ export const exportApi = {
     }),
   allocateWallet: (payload: {
     project_id: string;
-    target_bucket: 'operational' | 'wage';
+    target_bucket: 'operational' | 'material' | 'wage';
     amount: number;
     date: string;
     note?: string;
